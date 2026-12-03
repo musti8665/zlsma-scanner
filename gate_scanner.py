@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-
 """
-Gate.io Futures TestNet Scanner — ALL STRATEGIES FINAL
-======================================================
+Gate.io Futures TestNet Scanner — 4 STRATEGIES INTEGRATED
+==========================================================
+1) ORIGINAL   - Supertrend / QQE / MACD / MA Cross
+2) VESPA_HMA
+3) FILTER     - ATR_ST / ATR_RSI / ATR_ADX
+4) PORTFOLIO  - v5.1v final (HBAR, FLOKI, SEI, MINA, ETH)
 
-Original strategies (Supertrend / QQE / MACD / MA Cross)
-VESPA_HMA
-FILTER strategies (ATR_ST / ATR_RSI / ATR_ADX) — strongest from latest sweep
-هر سیگنال و معامله در تلگرام کاملاً مشخص است.
+هر استراتژی مستقل اسکن می‌کند، آمار جداگانه دارد، و در تلگرام تگ‌گذاری می‌شود.
 """
 
 import os, sys, json, time, requests
@@ -19,7 +19,7 @@ from gate_api import ApiClient, Configuration, FuturesApi
 from gate_api.models import FuturesOrder, FuturesPriceTriggeredOrder, FuturesInitialOrder, FuturesPriceTrigger
 
 # ============================================================
-# API Keys (Demo / Testnet account)
+# API Keys
 # ============================================================
 API_KEY    = "b37ed23f61f92662e11ba8b247adfb3b"
 API_SECRET = "39395a011e7d170e4b955c3060692ed5bfe3f380cd470717dbbc516b03a73fea"
@@ -44,26 +44,27 @@ if "testnet" not in GATE_HOST.lower():
     print("❌ SAFETY: host is not testnet!")
     sys.exit(99)
 
-print("🧪 GATE.IO TESTNET — ALL STRATEGIES FINAL")
+print("🧪 GATE.IO TESTNET — 4 STRATEGIES INTEGRATED")
 
 # ============================================================
 # PARAMETERS
 # ============================================================
-
 RISK_PCT       = 0.02
-ATR_MULT_SL    = 2.5
-ATR_MULT_TP    = 7.5
+ATR_MULT_SL    = 2.5     # default
+ATR_MULT_TP    = 7.5     # default
 MAX_CONTRACTS  = 90_000
 LEVERAGE       = 10
-STATE_FILE     = "state.json"
-COOLDOWN_FILE  = "cooldown.json"
+STATE_FILE          = "state.json"
+COOLDOWN_FILE       = "cooldown.json"
+STRATEGY_STATS_FILE = "strategy_stats.json"
 COOLDOWN_HOURS = 4
 MAX_MARGIN_PCT = 0.20
+
+STRATEGY_GROUPS = ["ORIGINAL", "VESPA", "FILTER", "PORTFOLIO"]
 
 # ============================================================
 # 1) ORIGINAL CONFIGS
 # ============================================================
-
 ORIGINAL_CONFIGS = [
     {"symbol": "ADA/USDT", "timeframe": "1h",
      "entry_strategy": "Supertrend", "entry_params": {"period": 14, "mult": 4.0},
@@ -115,136 +116,174 @@ ORIGINAL_CONFIGS = [
 # ============================================================
 # 2) VESPA_HMA CONFIGS
 # ============================================================
-
 VESPA_CONFIGS = [
     {"symbol": "FET/USDT",  "timeframe": "4h", "entry_strategy": "VESPA",
      "entry_params": {"vlen": 16, "vsm": 8, "fast": 13, "slow": 36, "thr": 0.028},
      "exit_strategy": "VESPA", "exit_params": {"vlen": 16, "vsm": 8, "fast": 13, "slow": 36, "thr": 0.028}},
-
     {"symbol": "INJ/USDT",  "timeframe": "4h", "entry_strategy": "VESPA",
      "entry_params": {"vlen": 16, "vsm": 8, "fast": 20, "slow": 50, "thr": 0.028},
      "exit_strategy": "VESPA", "exit_params": {"vlen": 16, "vsm": 8, "fast": 20, "slow": 50, "thr": 0.028}},
-
     {"symbol": "AVAX/USDT", "timeframe": "4h", "entry_strategy": "VESPA",
      "entry_params": {"vlen": 30, "vsm": 12, "fast": 13, "slow": 36, "thr": 0.028},
      "exit_strategy": "VESPA", "exit_params": {"vlen": 30, "vsm": 12, "fast": 13, "slow": 36, "thr": 0.028}},
-
     {"symbol": "ADA/USDT",  "timeframe": "4h", "entry_strategy": "VESPA",
      "entry_params": {"vlen": 16, "vsm": 8, "fast": 20, "slow": 50, "thr": 0.028},
      "exit_strategy": "VESPA", "exit_params": {"vlen": 16, "vsm": 8, "fast": 20, "slow": 50, "thr": 0.028}},
-
     {"symbol": "BCH/USDT",  "timeframe": "4h", "entry_strategy": "VESPA",
      "entry_params": {"vlen": 20, "vsm": 12, "fast": 18, "slow": 45, "thr": 0.028},
      "exit_strategy": "VESPA", "exit_params": {"vlen": 20, "vsm": 12, "fast": 18, "slow": 45, "thr": 0.028}},
-
     {"symbol": "ETH/USDT",  "timeframe": "4h", "entry_strategy": "VESPA",
      "entry_params": {"vlen": 40, "vsm": 12, "fast": 13, "slow": 36, "thr": 0.028},
      "exit_strategy": "VESPA", "exit_params": {"vlen": 40, "vsm": 12, "fast": 13, "slow": 36, "thr": 0.028}},
 ]
 
 # ============================================================
-# 3) FILTER CONFIGS (بهترین نتایج آخرین سوئیپ)
+# 3) FILTER CONFIGS
 # ============================================================
-
 FILTER_CONFIGS = [
-    # BCH — ATR_ST NS
     {"symbol": "BCH/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 2.0, "atr_filter": 1.0, "sens": "NS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 2.0, "atr_filter": 1.0, "sens": "NS"}},
-
-    # COMP — ATR_RSI NS
     {"symbol": "COMP/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 7, "rsi_ob": 75, "rsi_os": 25, "atr_mult": 1.0, "sens": "NS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 7, "rsi_ob": 75, "rsi_os": 25, "atr_mult": 1.0, "sens": "NS"}},
-
-    # RUNE — ATR_ST VVVS
     {"symbol": "RUNE/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 2.0, "atr_filter": 1.3, "sens": "VVVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 2.0, "atr_filter": 1.3, "sens": "VVVS"}},
-
-    # AAVE — ATR_ST VVS
     {"symbol": "AAVE/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 3.0, "atr_filter": 1.0, "sens": "VVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 3.0, "atr_filter": 1.0, "sens": "VVS"}},
-
-    # UNI — ATR_RSI NS
     {"symbol": "UNI/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_RSI", "atr_period": 14, "rsi_period": 7, "rsi_ob": 65, "rsi_os": 35, "atr_mult": 1.0, "sens": "NS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_RSI", "atr_period": 14, "rsi_period": 7, "rsi_ob": 65, "rsi_os": 35, "atr_mult": 1.0, "sens": "NS"}},
-
-    # IMX — ATR_RSI NS
     {"symbol": "IMX/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 14, "rsi_ob": 75, "rsi_os": 25, "atr_mult": 1.0, "sens": "NS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 14, "rsi_ob": 75, "rsi_os": 25, "atr_mult": 1.0, "sens": "NS"}},
-
-    # SNX — ATR_RSI NS
     {"symbol": "SNX/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 7, "rsi_ob": 65, "rsi_os": 35, "atr_mult": 1.0, "sens": "NS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 7, "rsi_ob": 65, "rsi_os": 35, "atr_mult": 1.0, "sens": "NS"}},
-
-    # DOGE — ATR_ST VS
     {"symbol": "DOGE/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 3.0, "atr_filter": 0.7, "sens": "VS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 3.0, "atr_filter": 0.7, "sens": "VS"}},
-
-    # AVAX — ATR_ST VS
     {"symbol": "AVAX/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 2.5, "atr_filter": 1.0, "sens": "VS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 2.5, "atr_filter": 1.0, "sens": "VS"}},
-
-    # MAGIC — ATR_RSI NS
     {"symbol": "MAGIC/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 7, "rsi_ob": 75, "rsi_os": 25, "atr_mult": 1.0, "sens": "NS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_RSI", "atr_period": 10, "rsi_period": 7, "rsi_ob": 75, "rsi_os": 25, "atr_mult": 1.0, "sens": "NS"}},
-
-    # APT — ATR_ADX VVVVS
     {"symbol": "APT/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 20, "adx_thresh": 30, "atr_mult": 1.0, "sens": "VVVVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 20, "adx_thresh": 30, "atr_mult": 1.0, "sens": "VVVVS"}},
-
-    # NEO — ATR_ADX VVS
     {"symbol": "NEO/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 14, "adx_thresh": 30, "atr_mult": 1.0, "sens": "VVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 14, "adx_thresh": 30, "atr_mult": 1.0, "sens": "VVS"}},
-
-    # ETH — ATR_ST VVVVS
     {"symbol": "ETH/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 3.0, "atr_filter": 0.7, "sens": "VVVVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 3.0, "atr_filter": 0.7, "sens": "VVVVS"}},
-
-    # SOL — ATR_ADX VVS
     {"symbol": "SOL/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 14, "adx_thresh": 20, "atr_mult": 1.0, "sens": "VVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 14, "adx_thresh": 20, "atr_mult": 1.0, "sens": "VVS"}},
-
-    # ENS — ATR_ST VVS
     {"symbol": "ENS/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 2.0, "atr_filter": 1.0, "sens": "VVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 2.0, "atr_filter": 1.0, "sens": "VVS"}},
-
-    # OP — ATR_ST VVVVS
     {"symbol": "OP/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 2.5, "atr_filter": 0.7, "sens": "VVVVS"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 14, "st_mult": 2.5, "atr_filter": 0.7, "sens": "VVVVS"}},
-
-    # LINK — ATR_ST S
     {"symbol": "LINK/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 2.0, "atr_filter": 1.0, "sens": "S"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ST", "atr_period": 10, "st_mult": 2.0, "atr_filter": 1.0, "sens": "S"}},
-
-    # FIL — ATR_ADX S
     {"symbol": "FIL/USDT", "timeframe": "4h", "entry_strategy": "FILTER",
      "entry_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 20, "adx_thresh": 30, "atr_mult": 1.0, "sens": "S"},
      "exit_strategy": "FILTER", "exit_params": {"filter_type": "ATR_ADX", "atr_period": 10, "adx_period": 20, "adx_thresh": 30, "atr_mult": 1.0, "sens": "S"}},
 ]
 
-# همه کانفیگ‌ها
-BEST_CONFIGS = ORIGINAL_CONFIGS + VESPA_CONFIGS + FILTER_CONFIGS
+# ============================================================
+# 4) PORTFOLIO CONFIGS — v5.1v FINAL (NEW!)
+# ============================================================
+PORTFOLIO_CONFIGS = [
+    # HBAR: qqe + macd + kijun (Sharpe +2.20)
+    {"symbol": "HBAR/USDT", "timeframe": "4h",
+     "entry_strategy": "PORTFOLIO",
+     "entry_params": {
+         "side": "BOTH",
+         "entry_filters": ("qqe", "macd", "kijun"),
+         "filter_params": {
+             "qqe":   {"qqe_rsi": 7, "qqe_sf": 1, "qqe_th": 50},
+             "macd":  {"macd_fast": 2, "macd_sig": 2, "macd_slow": 8},
+             "kijun": {"kijun_p": 50},
+         },
+     },
+     "exit_strategy": "NONE", "exit_params": {},
+     "atr_mult_sl": 2.5, "atr_mult_tp": 5.0,  # tp_rr=2.0
+
+    },
+    # FLOKI: cov + hma + kijun (Sharpe +2.06)
+    {"symbol": "FLOKI/USDT", "timeframe": "4h",
+     "entry_strategy": "PORTFOLIO",
+     "entry_params": {
+         "side": "BOTH",
+         "entry_filters": ("cov", "hma", "kijun"),
+         "filter_params": {
+             "cov":   {"cov_n": 20},
+             "hma":   {"hma_fast": 20, "hma_slow": 50},
+             "kijun": {"kijun_p": 50},
+         },
+     },
+     "exit_strategy": "NONE", "exit_params": {},
+     "atr_mult_sl": 2.5, "atr_mult_tp": 5.0,
+    },
+    # SEI: cov + hma + kijun (Sharpe +2.04)
+    {"symbol": "SEI/USDT", "timeframe": "4h",
+     "entry_strategy": "PORTFOLIO",
+     "entry_params": {
+         "side": "BOTH",
+         "entry_filters": ("cov", "hma", "kijun"),
+         "filter_params": {
+             "cov":   {"cov_n": 20},
+             "hma":   {"hma_fast": 20, "hma_slow": 50},
+             "kijun": {"kijun_p": 50},
+         },
+     },
+     "exit_strategy": "NONE", "exit_params": {},
+     "atr_mult_sl": 2.5, "atr_mult_tp": 5.0,
+    },
+    # MINA: cov + hma + kijun (Sharpe +2.24 — بالاترین)
+    {"symbol": "MINA/USDT", "timeframe": "4h",
+     "entry_strategy": "PORTFOLIO",
+     "entry_params": {
+         "side": "BOTH",
+         "entry_filters": ("cov", "hma", "kijun"),
+         "filter_params": {
+             "cov":   {"cov_n": 20},
+             "hma":   {"hma_fast": 20, "hma_slow": 50},
+             "kijun": {"kijun_p": 50},
+         },
+     },
+     "exit_strategy": "NONE", "exit_params": {},
+     "atr_mult_sl": 2.5, "atr_mult_tp": 5.0,
+    },
+    # ETH: qqe + hma + kijun (Sharpe +2.01)
+    {"symbol": "ETH/USDT", "timeframe": "4h",
+     "entry_strategy": "PORTFOLIO",
+     "entry_params": {
+         "side": "BOTH",
+         "entry_filters": ("qqe", "hma", "kijun"),
+         "filter_params": {
+             "qqe":   {"qqe_rsi": 7, "qqe_sf": 1, "qqe_th": 50},
+             "hma":   {"hma_fast": 20, "hma_slow": 50},
+             "kijun": {"kijun_p": 50},
+         },
+     },
+     "exit_strategy": "NONE", "exit_params": {},
+     "atr_mult_sl": 2.5, "atr_mult_tp": 5.0,
+    },
+]
+
+BEST_CONFIGS = ORIGINAL_CONFIGS + VESPA_CONFIGS + FILTER_CONFIGS + PORTFOLIO_CONFIGS
 
 # ============================================================
 # CLIENT & CACHES
 # ============================================================
-
 config = Configuration(key=API_KEY, secret=API_SECRET, host=GATE_HOST)
 futures_api = FuturesApi(ApiClient(config))
 
@@ -254,7 +293,7 @@ _equity_cache    = {}
 _available_cache = {}
 _candles_cache   = {}
 
-for f in (STATE_FILE, COOLDOWN_FILE):
+for f in (STATE_FILE, COOLDOWN_FILE, STRATEGY_STATS_FILE):
     if not os.path.exists(f):
         with open(f, "w") as fp:
             json.dump({}, fp)
@@ -300,9 +339,8 @@ def round_to_tick(p, t):
     return round(p / t) * t
 
 # ============================================================
-# INDICATORS
+# INDICATORS (existing + portfolio helpers)
 # ============================================================
-
 def atr(df, p=14):
     h, l, c = df["high"], df["low"], df["close"]
     tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
@@ -332,12 +370,6 @@ def hma(s, p):
     hl = max(p // 2, 1)
     sl = max(1, int(np.sqrt(p)))
     return wma(2 * wma(s, hl) - wma(s, p), sl)
-
-def ehma(s, p):
-    p = int(p)
-    hl = max(p // 2, 1)
-    sl = max(1, int(np.sqrt(p)))
-    return ema(2 * ema(s, hl) - ema(s, p), sl)
 
 def dema(s, p):
     e1 = ema(s, p)
@@ -416,7 +448,6 @@ def adx(df, n=14):
     return dx.rolling(n).mean()
 
 # VESPA helpers
-
 def _wma_np(a, n):
     w = np.arange(n, 0, -1).astype(float)
     o = np.full(len(a), np.nan)
@@ -457,8 +488,6 @@ def io_pat(df):
            (df['high'].shift(1) >= df['high'].shift(2)) & (df['low'].shift(1) <= df['low'].shift(2)))
     return oo.fillna(False), ii.fillna(False), ioi.fillna(False)
 
-# SNIPER (kept for compatibility)
-
 def sniper_signals(df, mild_ob, maj_ob, mild_os, maj_os):
     ap = (df['high'] + df['low'] + df['close']) / 3
     esa = ema(ap, 20)
@@ -488,33 +517,24 @@ SENS_MAP = {
 # ============================================================
 # FILTER LOGIC
 # ============================================================
-
 def apply_filter_mask(df, params):
     ftype = params.get("filter_type", "ATR_ST")
     atr_series = atr(df, params.get("atr_period", 14))
-
     if ftype == "ATR_ST":
         st = supertrend(df, params.get("atr_period", 14), params.get("st_mult", 2.5))
         vol_ok = atr_series >= atr_series.rolling(50).mean() * params.get("atr_filter", 1.0)
-        long_mask = (st == 1) & vol_ok
-        short_mask = (st == -1) & vol_ok
-        return long_mask.fillna(False), short_mask.fillna(False)
-
+        return ((st == 1) & vol_ok).fillna(False), ((st == -1) & vol_ok).fillna(False)
     elif ftype == "ATR_RSI":
         rsi_val = rsi(df["close"], params.get("rsi_period", 14))
         vol_ok = atr_series >= atr_series.rolling(50).mean() * params.get("atr_mult", 1.0)
-        long_mask = (rsi_val < params.get("rsi_os", 30)) & vol_ok
-        short_mask = (rsi_val > params.get("rsi_ob", 70)) & vol_ok
-        return long_mask.fillna(False), short_mask.fillna(False)
-
+        return ((rsi_val < params.get("rsi_os", 30)) & vol_ok).fillna(False), \
+               ((rsi_val > params.get("rsi_ob", 70)) & vol_ok).fillna(False)
     elif ftype == "ATR_ADX":
         adx_val = adx(df, params.get("adx_period", 14))
         strong = adx_val >= params.get("adx_thresh", 25)
         vol_ok = atr_series >= atr_series.rolling(50).mean() * params.get("atr_mult", 1.0)
-        long_mask = strong & vol_ok & (df["close"] > df["close"].shift(1))
-        short_mask = strong & vol_ok & (df["close"] < df["close"].shift(1))
-        return long_mask.fillna(False), short_mask.fillna(False)
-
+        return (strong & vol_ok & (df["close"] > df["close"].shift(1))).fillna(False), \
+               (strong & vol_ok & (df["close"] < df["close"].shift(1))).fillna(False)
     return pd.Series(False, index=df.index), pd.Series(False, index=df.index)
 
 def get_filter_signals(df, params):
@@ -522,65 +542,145 @@ def get_filter_signals(df, params):
     sens = SENS_MAP.get(sens_name, SENS_MAP["S"])
     long_s, short_s = sniper_signals(df, **sens)
     long_f, short_f = apply_filter_mask(df, params)
-
     long_final = long_s & long_f
     short_final = short_s & short_f
-
     sig = np.zeros(len(df), dtype=int)
     sig[long_final & ~long_final.shift(1).fillna(False)] = 1
     sig[short_final & ~short_final.shift(1).fillna(False)] = -1
     return sig
 
 # ============================================================
-# SIGNALS
+# PORTFOLIO SIGNALS (NEW)
 # ============================================================
+def get_portfolio_signals(df, params):
+    """
+    v5.1v portfolio logic:
+    - majority vote on N filters
+    - EMA200 trend filter
+    - edge detection
+    """
+    close = df['close']
+    close_vals = close.values
+    ema200 = ema(close, 200).values
+    filters = params.get('entry_filters', ('qqe','macd','kijun'))
+    fp = params.get('filter_params', {})
 
+    longs = []
+    shorts = []
+
+    for fname in filters:
+        if fname == 'qqe':
+            p = fp.get('qqe', {})
+            r = rsi(close, p.get('qqe_rsi', 7))
+            rma = r.ewm(span=2 * p.get('qqe_sf', 1) - 1, adjust=False).mean()
+            hi = float(p.get('qqe_th', 50)); lo = 100.0 - hi
+            l = (r > rma) & (r.shift(1) <= rma.shift(1)) & (r > hi)
+            s = (r < rma) & (r.shift(1) >= rma.shift(1)) & (r < lo)
+        elif fname == 'macd':
+            p = fp.get('macd', {})
+            m = ema(close, p.get('macd_fast', 2)) - ema(close, p.get('macd_slow', 8))
+            sg = m.ewm(span=p.get('macd_sig', 2), adjust=False).mean()
+            l = (m > sg) & (m.shift(1) <= sg.shift(1))
+            s = (m < sg) & (m.shift(1) >= sg.shift(1))
+        elif fname == 'kijun':
+            p = fp.get('kijun', {})
+            k = (df['high'].rolling(p.get('kijun_p', 50)).max() + df['low'].rolling(p.get('kijun_p', 50)).min()) / 2
+            l = close > k
+            s = close < k
+        elif fname == 'cov':
+            p = fp.get('cov', {})
+            n = p.get('cov_n', 20)
+            ma = close.rolling(n).mean()
+            sd = close.rolling(n).std()
+            cov = sd / (ma + 1e-10)
+            med = cov.rolling(n * 3).median()
+            l = cov < med
+            s = cov >= med
+        elif fname == 'hma':
+            p = fp.get('hma', {})
+            hf = hma(close, p.get('hma_fast', 20))
+            hs = hma(close, p.get('hma_slow', 50))
+            l = hf > hs
+            s = hf < hs
+        elif fname == 'vwap':
+            p = fp.get('vwap', {})
+            period = p.get('vwap_period', 100)
+            typ = (df['high'] + df['low'] + df['close']) / 3
+            pv = (typ * df['volume']).rolling(period).sum()
+            vv = df['volume'].rolling(period).sum()
+            vwap = pv / (vv + 1e-10)
+            l = close > vwap
+            s = close < vwap
+        else:
+            continue
+        longs.append(l.fillna(False).values)
+        shorts.append(s.fillna(False).values)
+
+    if not longs:
+        return np.zeros(len(df), dtype=int)
+
+    M_L = np.stack(longs, 0)
+    M_S = np.stack(shorts, 0)
+    L = M_L.sum(0) >= len(M_L) // 2 + 1
+    S = M_S.sum(0) >= len(M_S) // 2 + 1
+
+    # EMA200 trend filter
+    with np.errstate(invalid='ignore'):
+        L = L & (close_vals > ema200)
+        S = S & (close_vals < ema200)
+
+    # side filter
+    side = params.get('side', 'BOTH')
+    if side == 'LONG':  S[:] = False
+    if side == 'SHORT': L[:] = False
+
+    # edge detection
+    sig = np.zeros(len(df), dtype=int)
+    L_prev = np.concatenate([[False], L[:-1]])
+    S_prev = np.concatenate([[False], S[:-1]])
+    sig[L & ~L_prev] = 1
+    sig[S & ~S_prev] = -1
+    return sig
+
+# ============================================================
+# SIGNAL DISPATCH
+# ============================================================
 def get_ma_cross_signals(df, ma_type, fast, slow):
     close = df["close"]
-    if ma_type == "WMA":
-        f, s = wma(close, fast), wma(close, slow)
-    elif ma_type == "DEMA":
-        f, s = dema(close, fast), dema(close, slow)
-    elif ma_type == "TMA":
-        f, s = tma(close, fast), tma(close, slow)
-    elif ma_type == "HMA":
-        f, s = hma(close, fast), hma(close, slow)
-    else:
-        return np.zeros(len(df), dtype=int)
+    if ma_type == "WMA":   f, s = wma(close, fast), wma(close, slow)
+    elif ma_type == "DEMA": f, s = dema(close, fast), dema(close, slow)
+    elif ma_type == "TMA":  f, s = tma(close, fast), tma(close, slow)
+    elif ma_type == "HMA":  f, s = hma(close, fast), hma(close, slow)
+    else: return np.zeros(len(df), dtype=int)
     sig = np.zeros(len(df), dtype=int)
     sig[(f > s) & (f.shift(1) <= s.shift(1))] = 1
     sig[(f < s) & (f.shift(1) >= s.shift(1))] = -1
     return sig
 
 def get_vespa_signals(df, params):
-    vlen = params.get("vlen", 20)
-    vsm = params.get("vsm", 12)
-    fast = params.get("fast", 16)
-    slow = params.get("slow", 40)
-    thr = params.get("thr", 0.028)
-    vw_period = params.get("vw_period", 100)
-
+    vlen = params.get("vlen", 20); vsm = params.get("vsm", 12)
+    fast = params.get("fast", 16); slow = params.get("slow", 40)
+    thr = params.get("thr", 0.028); vw_period = params.get("vw_period", 100)
     NV = vespa_nv(df, vlen, vsm)
     HC_F = hma_series(df['close'], fast)
     HC_S = hma_series(df['close'], slow)
     OO, II, IOI = io_pat(df)
     VW = (df['close'] * df['volume']).rolling(vw_period).sum() / df['volume'].rolling(vw_period).sum()
-
     try:
         htf = df.resample('1D').agg({'open': 'first', 'high': 'max', 'low': 'min', 'close': 'last', 'volume': 'sum'}).dropna()
         NV_HTF = vespa_nv(htf, max(5, vlen // 2), max(3, vsm // 2)).reindex(df.index, method='ffill') if len(htf) > 20 else pd.Series(0.0, index=df.index)
     except:
         NV_HTF = pd.Series(0.0, index=df.index)
-
     long_cond = (NV > thr) & (HC_F > HC_S) & (II | IOI) & (df['close'] > VW) & (NV_HTF > thr * 0.65)
     short_cond = (NV < -thr) & (HC_F < HC_S) & OO & (df['close'] < VW) & (NV_HTF < -thr * 0.65)
-
     sig = np.zeros(len(df), dtype=int)
     sig[long_cond & ~long_cond.shift(1).fillna(False)] = 1
     sig[short_cond & ~short_cond.shift(1).fillna(False)] = -1
     return sig
 
 def get_strategy_signals(df, strat_type, params):
+    if strat_type == "PORTFOLIO":
+        return get_portfolio_signals(df, params)
     if strat_type == "VESPA":
         return get_vespa_signals(df, params)
     if strat_type == "FILTER":
@@ -615,17 +715,12 @@ def get_strategy_signals(df, strat_type, params):
     return sig
 
 def compute_filter_val(df, ftype, period):
-    if not ftype or ftype == "NONE":
-        return None
+    if not ftype or ftype == "NONE": return None
     close = df["close"]
-    if ftype == "HMA":
-        return hma(close, period)
-    if ftype == "DEMA":
-        return dema(close, period)
-    if ftype == "VWMA":
-        return vwma(close, df["volume"], period)
-    if ftype == "TSI":
-        return tsi(close)
+    if ftype == "HMA":  return hma(close, period)
+    if ftype == "DEMA": return dema(close, period)
+    if ftype == "VWMA": return vwma(close, df["volume"], period)
+    if ftype == "TSI":  return tsi(close)
     return None
 
 def apply_filter(sig, close, fval, ftype):
@@ -652,9 +747,90 @@ def get_last_signal(df, strat, params, ftype="NONE", fperiod=0):
     return int(filtered[-1])
 
 # ============================================================
-# DATA & ACCOUNT + ORDERS + REPORTS
+# STRATEGY STATS (NEW)
 # ============================================================
+def get_strategy_group(strat_tag):
+    if "VESPA" in strat_tag: return "VESPA"
+    if "FILTER" in strat_tag: return "FILTER"
+    if "PORTFOLIO" in strat_tag: return "PORTFOLIO"
+    return "ORIGINAL"
 
+def record_trade(strategy, symbol, side, entry, exit_price, pnl, reason):
+    stats = load_json(STRATEGY_STATS_FILE) or {}
+    if strategy not in stats:
+        stats[strategy] = {"trades": 0, "wins": 0, "losses": 0, "pnl": 0.0, "history": []}
+    s = stats[strategy]
+    s["trades"] += 1
+    s["pnl"] += pnl
+    if pnl > 0: s["wins"] += 1
+    else: s["losses"] += 1
+    s["history"].append({
+        "symbol": symbol, "side": side, "entry": entry, "exit": exit_price,
+        "pnl": pnl, "reason": reason,
+        "time": datetime.now(timezone.utc).isoformat(),
+    })
+    if len(s["history"]) > 100:
+        s["history"] = s["history"][-100:]
+    save_json(STRATEGY_STATS_FILE, stats)
+
+def check_closed_positions():
+    """Detect any SL/TP-closed positions from previous scan."""
+    state = load_json(STATE_FILE)
+    if not state:
+        return
+    try:
+        positions = {p.contract: int(p.size) for p in futures_api.list_positions("usdt")}
+    except:
+        return
+    to_remove = []
+    for contract, my_key in state.items():
+        if contract in positions and positions[contract] != 0:
+            continue
+        # closed — fetch realized pnl
+        pnl = 0.0
+        exit_price = 0.0
+        try:
+            closes = futures_api.list_position_close("usdt", contract=contract, limit=1)
+            if closes:
+                pnl = float(closes[0].pnl)
+                exit_price = float(getattr(closes[0], "fill_price", 0) or 0)
+        except:
+            pass
+        parts = my_key.split("|")
+        symbol = parts[0] if len(parts) >= 1 else contract
+        strat_tag = parts[2] if len(parts) >= 3 else "UNKNOWN"
+        group = get_strategy_group(strat_tag)
+        # We don't have entry_price here; use 0
+        record_trade(group, symbol, "?", 0, exit_price, pnl, "SL_TP")
+        to_remove.append(contract)
+        print(f"  📊 Detected SL/TP close: {contract} [{group}] pnl={pnl:+.4f}")
+    if to_remove:
+        for c in to_remove:
+            del state[c]
+        save_json(STATE_FILE, state)
+
+def send_strategy_stats():
+    stats = load_json(STRATEGY_STATS_FILE)
+    if not stats:
+        return
+    lines = ["📊 <b>Per-Strategy Performance</b>\n"]
+    for strat in STRATEGY_GROUPS:
+        if strat not in stats: continue
+        s = stats[strat]
+        if s.get("trades", 0) == 0: continue
+        wr = s["wins"] / s["trades"] * 100
+        lines.append(
+            f"\n<b>{strat}</b>\n"
+            f"  Trades: {s['trades']} | W: {s['wins']} | L: {s['losses']}\n"
+            f"  WR: {wr:.1f}% | PnL: {s['pnl']:+.4f}"
+        )
+    if len(lines) > 1:
+        lines.append("\n🧪 <i>TESTNET</i>")
+        send_telegram("\n".join(lines))
+
+# ============================================================
+# DATA / ACCOUNT / ORDERS / REPORTS
+# ============================================================
 def fetch_candles(contract, tf, limit=300):
     key = (contract, tf)
     if key in _candles_cache:
@@ -662,11 +838,9 @@ def fetch_candles(contract, tf, limit=300):
     url = f"{GATE_HOST}/futures/usdt/candlesticks"
     try:
         r = requests.get(url, params={"contract": contract, "interval": tf, "limit": limit}, timeout=15)
-        if r.status_code != 200:
-            return None
+        if r.status_code != 200: return None
         data = r.json()
-        if not data or len(data) < 80:
-            return None
+        if not data or len(data) < 80: return None
         df = pd.DataFrame(data)
         df["t"] = pd.to_datetime(df["t"].astype(int), unit="s", utc=True)
         df = df.set_index("t").sort_index()
@@ -702,10 +876,8 @@ def get_position_info(contract):
     return None
 
 def set_leverage(contract, lev):
-    try:
-        futures_api.update_position_leverage("usdt", contract, str(lev))
-    except:
-        pass
+    try: futures_api.update_position_leverage("usdt", contract, str(lev))
+    except: pass
 
 def place_market_order(contract, size):
     order = FuturesOrder(contract=contract, size=size, price="0", tif="ioc", reduce_only=False)
@@ -789,7 +961,7 @@ def send_trade_stats():
     total_pnl = sum(float(p.pnl) for p in closed)
     wr = (wins / total * 100) if total > 0 else 0
     send_telegram(
-        f"📈 <b>Last {total} Closed:</b>\n"
+        f"📈 <b>Last {total} Closed (aggregate):</b>\n"
         f"✅ {wins}W | ❌ {total - wins}L\n"
         f"🎯 WR: {wr:.1f}% | 💰 {total_pnl:+.4f} USDT\n"
         f"🧪 <i>TESTNET</i>"
@@ -798,7 +970,6 @@ def send_trade_stats():
 # ============================================================
 # TRADING LOGIC
 # ============================================================
-
 def process_config(cfg):
     symbol = cfg["symbol"]
     tf = cfg["timeframe"]
@@ -827,7 +998,6 @@ def process_config(cfg):
         cfg.get("exit_filter_type", "NONE"), cfg.get("exit_filter_period", 0)
     )
 
-    # تگ استراتژی برای تلگرام
     strat = cfg["entry_strategy"]
     if strat == "VESPA":
         strat_tag = "VESPA_HMA"
@@ -835,10 +1005,14 @@ def process_config(cfg):
         ftype = cfg["entry_params"].get("filter_type", "FILTER")
         sens = cfg["entry_params"].get("sens", "")
         strat_tag = f"FILTER_{ftype}_{sens}"
+    elif strat == "PORTFOLIO":
+        filters = cfg["entry_params"].get("entry_filters", [])
+        strat_tag = f"PORTFOLIO_{'_'.join(filters)}"
     else:
         filt = cfg.get("entry_filter_type", "NONE")
         strat_tag = f"{strat}+{filt}" if filt != "NONE" else strat
 
+    group = get_strategy_group(strat_tag)
     my_key = f"{symbol}|{tf}|{strat_tag}"
 
     if contract in cooldown and time.time() - cooldown[contract] < COOLDOWN_HOURS * 3600:
@@ -859,17 +1033,19 @@ def process_config(cfg):
 
             specs = get_contract_specs(contract)
             mult = specs["quanto_multiplier"]
-            sl_dist = atr_val * ATR_MULT_SL
-            tp_dist = atr_val * ATR_MULT_TP
+
+            # per-config ATR multipliers
+            sl_mult = cfg.get("atr_mult_sl", ATR_MULT_SL)
+            tp_mult = cfg.get("atr_mult_tp", ATR_MULT_TP)
+            sl_dist = atr_val * sl_mult
+            tp_dist = atr_val * tp_mult
 
             equity = _equity_cache.get("usdt", 0.0)
-            if equity <= 0:
-                return
+            if equity <= 0: return
             risk = equity * RISK_PCT
             raw_size = int(risk / (mult * sl_dist))
             size = max(specs["order_size_min"], min(raw_size, specs["order_size_max"], MAX_CONTRACTS))
-            if size <= 0:
-                return
+            if size <= 0: return
 
             req_margin = (size * mult * price) / LEVERAGE
             max_margin = equity * MAX_MARGIN_PCT
@@ -892,7 +1068,7 @@ def process_config(cfg):
                     place_sl_tp(contract, "long", price - sl_dist, price + tp_dist, price, size)
                     send_telegram(
                         f"📈 <b>LONG</b> {symbol} {tf}\n"
-                        f"🏷 <b>Strategy: {strat_tag}</b>\n"
+                        f"🏷 <b>Strategy: {strat_tag}</b> (Group: {group})\n"
                         f"💰 Entry: {price:.6f} | 📦 Size: {size}\n"
                         f"🛡️ SL: {price - sl_dist:.6f}\n"
                         f"🎯 TP: {price + tp_dist:.6f}\n"
@@ -906,13 +1082,12 @@ def process_config(cfg):
                     place_sl_tp(contract, "short", price + sl_dist, price - tp_dist, price, size)
                     send_telegram(
                         f"📉 <b>SHORT</b> {symbol} {tf}\n"
-                        f"🏷 <b>Strategy: {strat_tag}</b>\n"
+                        f"🏷 <b>Strategy: {strat_tag}</b> (Group: {group})\n"
                         f"💰 Entry: {price:.6f} | 📦 Size: {size}\n"
                         f"🛡️ SL: {price + sl_dist:.6f}\n"
                         f"🎯 TP: {price - tp_dist:.6f}\n"
                         f"🧪 <i>TESTNET</i>"
                     )
-
     else:
         owner = state.get(contract)
         if owner is None:
@@ -932,31 +1107,35 @@ def process_config(cfg):
                 d = datetime.now(timezone.utc).timestamp() - ot
                 dur = f"{int(d // 3600)}h {int((d % 3600) // 60)}m"
 
+            entry_price = pos_info.get("entry_price", 0)
+            mark_price = pos_info.get("mark_price", 0)
+
             close_position_market(contract, current_pos)
             del state[contract]
             save_json(STATE_FILE, state)
             cooldown[contract] = time.time()
             save_json(COOLDOWN_FILE, cooldown)
 
+            # Record stats
+            record_trade(group, symbol,
+                         "LONG" if current_pos > 0 else "SHORT",
+                         entry_price, mark_price, pnl, "signal_exit")
+
             side = "LONG" if current_pos > 0 else "SHORT"
             send_telegram(
                 f"🚪 <b>CLOSED</b> {side} {symbol} {tf}\n"
-                f"🏷 <b>Strategy: {strat_tag}</b>\n"
+                f"🏷 <b>Strategy: {strat_tag}</b> (Group: {group})\n"
                 f"⏱ {dur} | 📊 {'✅' if pnl >= 0 else '❌'} {pnl:+.4f} USDT\n"
                 f"🧪 <i>TESTNET</i>"
             )
 
-
 # ============================================================
 # MAIN
 # ============================================================
-
 def update_account_info():
-    """Fetch equity and available balance"""
     try:
         accounts = futures_api.list_futures_accounts("usdt")
         if accounts:
-            # Depending on the API response structure
             equity = float(getattr(accounts, "total", 0) or getattr(accounts, "equity", 0) or 0)
             available = float(getattr(accounts, "available", 0) or getattr(accounts, "available_margin", 0) or 0)
             _equity_cache["usdt"] = equity
@@ -964,15 +1143,17 @@ def update_account_info():
             print(f"💰 Equity: {equity:.2f} | Available: {available:.2f}")
     except Exception as e:
         print(f"  ⚠️ Could not fetch account info: {e}")
-        # Fallback values for testing (remove in production)
         _equity_cache["usdt"] = 1000.0
         _available_cache["usdt"] = 800.0
-
 
 def main():
     print("=" * 60)
     print(f"🚀 Starting scan at {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC")
     print(f"📊 Total configs: {len(BEST_CONFIGS)}")
+    print(f"   ORIGINAL:  {len(ORIGINAL_CONFIGS)}")
+    print(f"   VESPA:     {len(VESPA_CONFIGS)}")
+    print(f"   FILTER:    {len(FILTER_CONFIGS)}")
+    print(f"   PORTFOLIO: {len(PORTFOLIO_CONFIGS)}")
     print("=" * 60)
 
     if not API_KEY or not API_SECRET:
@@ -980,6 +1161,7 @@ def main():
         sys.exit(1)
 
     update_account_info()
+    check_closed_positions()
 
     for i, cfg in enumerate(BEST_CONFIGS, 1):
         print(f"\n[{i}/{len(BEST_CONFIGS)}] Processing {cfg['symbol']} {cfg['timeframe']} ...")
@@ -992,8 +1174,8 @@ def main():
     print("📋 Sending reports...")
     send_positions_report()
     send_trade_stats()
+    send_strategy_stats()
     print("✅ Scan completed.")
-
 
 if __name__ == "__main__":
     main()
