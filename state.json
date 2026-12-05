@@ -1,3 +1,4 @@
 {
-  "HBAR_USDT": "HBAR/USDT|4h|PORTFOLIO_qqe_macd_kijun"
+  "HBAR_USDT": "HBAR/USDT|4h|PORTFOLIO_qqe_macd_kijun",
+  "LINK_USDT": "LINK/USDT|1h|DEMA_CROSS"
 }
