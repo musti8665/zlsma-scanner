@@ -4,5 +4,6 @@
   "SOL_USDT": "SOL/USDT|4h|FILTER_ATR_ADX_VVS",
   "HBAR_USDT": "HBAR/USDT|4h|PORTFOLIO_qqe_macd_kijun",
   "DOGE_USDT": "DOGE/USDT|1h|TMA_CROSS+VWMA",
-  "ADA_USDT": "ADA/USDT|1h|Supertrend+VWMA"
+  "ADA_USDT": "ADA/USDT|1h|Supertrend+VWMA",
+  "ETH_USDT": "ETH/USDT|4h|PORTFOLIO_qqe_hma_kijun"
 }
