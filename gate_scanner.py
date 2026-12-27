@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Gate.io Futures TestNet Scanner — 5 STRATEGIES INTEGRATED
-==========================================================
+Gate.io Futures TestNet Scanner — 5 STRATEGIES + DYNAMIC EXIT v3
+================================================================
 1) ORIGINAL   - Supertrend / QQE / MACD / MA Cross
 2) VESPA_HMA
 3) FILTER     - ATR_ST / ATR_RSI / ATR_ADX
-4) PORTFOLIO  - v5.1v final (HBAR, FLOKI, SEI, MINA, ETH)
-5) V17        - v17 final (10 coins, BTC regime + weekly + ATR trail)
-
-🔧 FIXES vs previous version:
-- Exit signals now checked across the FULL history since entry (not just last candle)
-- MAX_HOLDING_HOURS force-close added
-- SL/TP orders use auto_size + correct expiration
-- State stores entry_ts for reliable position age tracking
-- V17 strategy integrated
+4) PORTFOLIO  - v5.1v
+5) V17        - BTC regime + weekly + ATR trail
++ Dynamic Exit v3 (score / regime / MFE / chandelier / scale / BE)
 """
 
 import os, sys, json, time, requests
@@ -50,7 +44,7 @@ if "testnet" not in GATE_HOST.lower():
     print("❌ SAFETY: host is not testnet!")
     sys.exit(99)
 
-print("🧪 GATE.IO TESTNET — 5 STRATEGIES INTEGRATED (v17 + FIX)")
+print("🧪 GATE.IO TESTNET — 5 STRATEGIES + DYNAMIC EXIT v3")
 
 # ============================================================
 # PARAMETERS
@@ -66,13 +60,12 @@ STRATEGY_STATS_FILE = "strategy_stats.json"
 COOLDOWN_HOURS = 4
 MAX_MARGIN_PCT = 0.20
 
-# 🔧 NEW: Force-close after max holding time (fix for 192h bug)
 MAX_HOLDING_HOURS = {
-    "15m": 24,    # 1 day
-    "30m": 48,    # 2 days
-    "1h": 72,     # 3 days  ← 192h would have been closed at 72h
-    "4h": 168,    # 1 week
-    "1d": 336,    # 2 weeks
+    "15m": 24,
+    "30m": 48,
+    "1h": 72,
+    "4h": 168,
+    "1d": 336,
 }
 
 STRATEGY_GROUPS = ["ORIGINAL", "VESPA", "FILTER", "PORTFOLIO", "V17"]
@@ -85,43 +78,35 @@ ORIGINAL_CONFIGS = [
      "entry_strategy": "Supertrend", "entry_params": {"period": 14, "mult": 4.0},
      "entry_filter_type": "VWMA", "entry_filter_period": 100,
      "exit_strategy": "Volume", "exit_params": {"vol_mult": 1.5, "ma_period": 30}},
-
     {"symbol": "OP/USDT", "timeframe": "1h",
      "entry_strategy": "Supertrend", "entry_params": {"period": 14, "mult": 5.0},
      "entry_filter_type": "TSI", "entry_filter_period": 25,
      "exit_strategy": "QQE", "exit_params": {"rsi_period": 14, "smooth": 7, "factor": 5.0},
      "exit_filter_type": "HMA", "exit_filter_period": 20},
-
     {"symbol": "COMP/USDT", "timeframe": "1h",
      "entry_strategy": "Supertrend", "entry_params": {"period": 14, "mult": 3.0},
      "entry_filter_type": "VWMA", "entry_filter_period": 100,
      "exit_strategy": "Supertrend", "exit_params": {"period": 14, "mult": 4.0}},
-
     {"symbol": "BCH/USDT", "timeframe": "1h",
      "entry_strategy": "QQE", "entry_params": {"rsi_period": 14, "smooth": 7, "factor": 5.0},
      "entry_filter_type": "VWMA", "entry_filter_period": 14,
      "exit_strategy": "Supertrend", "exit_params": {"period": 14, "mult": 3.0},
      "exit_filter_type": "TSI", "exit_filter_period": 25},
-
     {"symbol": "LINK/USDT", "timeframe": "1h",
      "entry_strategy": "DEMA_CROSS", "entry_params": {"fast": 8, "slow": 21},
      "exit_strategy": "TMA_CROSS", "exit_params": {"fast": 6, "slow": 19}},
-
     {"symbol": "SOL/USDT", "timeframe": "1h",
      "entry_strategy": "Supertrend", "entry_params": {"period": 14, "mult": 3.0},
      "entry_filter_type": "VWMA", "entry_filter_period": 50,
      "exit_strategy": "Supertrend", "exit_params": {"period": 20, "mult": 5.0}},
-
     {"symbol": "DOGE/USDT", "timeframe": "1h",
      "entry_strategy": "TMA_CROSS", "entry_params": {"fast": 2, "slow": 5},
      "entry_filter_type": "VWMA", "entry_filter_period": 7,
      "exit_strategy": "TMA_CROSS", "exit_params": {"fast": 8, "slow": 21}},
-
     {"symbol": "AVAX/USDT", "timeframe": "1h",
      "entry_strategy": "Supertrend", "entry_params": {"period": 14, "mult": 3.0},
      "entry_filter_type": "TSI", "entry_filter_period": 25,
      "exit_strategy": "Supertrend", "exit_params": {"period": 20, "mult": 5.0}},
-
     {"symbol": "NEAR/USDT", "timeframe": "30m",
      "entry_strategy": "Supertrend", "entry_params": {"period": 14, "mult": 4.0},
      "entry_filter_type": "VWMA", "entry_filter_period": 100,
@@ -213,7 +198,7 @@ FILTER_CONFIGS = [
 ]
 
 # ============================================================
-# 4) PORTFOLIO CONFIGS — v5.1v
+# 4) PORTFOLIO CONFIGS
 # ============================================================
 PORTFOLIO_CONFIGS = [
     {"symbol": "HBAR/USDT", "timeframe": "4h",
@@ -259,7 +244,7 @@ PORTFOLIO_CONFIGS = [
 ]
 
 # ============================================================
-# 5) V17 CONFIGS (NEW — from v17 backtest results)
+# 5) V17 CONFIGS
 # ============================================================
 V17_CONFIGS = [
     {"symbol": "CRO/USDT",  "timeframe": "1d", "entry_strategy": "V17",
@@ -542,7 +527,7 @@ SENS_MAP = {
 }
 
 # ============================================================
-# FILTER LOGIC
+# FILTER / PORTFOLIO / V17 / SIGNALS (same as your bot)
 # ============================================================
 def apply_filter_mask(df, params):
     ftype = params.get("filter_type", "ATR_ST")
@@ -575,9 +560,6 @@ def get_filter_signals(df, params):
     sig[(short_final & ~short_final.shift(1).fillna(False)).values] = -1
     return sig
 
-# ============================================================
-# PORTFOLIO SIGNALS
-# ============================================================
 def get_portfolio_signals(df, params):
     close = df['close']; close_vals = close.values
     ema200 = ema(close, 200).values
@@ -630,11 +612,7 @@ def get_portfolio_signals(df, params):
     sig[L & ~L_prev] = 1; sig[S & ~S_prev] = -1
     return sig
 
-# ============================================================
-# V17 SIGNALS (NEW)
-# ============================================================
 def get_btc_daily():
-    """Fetch BTC daily candles (cached for 30 min)."""
     global _btc_daily_cache
     now = time.time()
     if _btc_daily_cache["df"] is not None and now - _btc_daily_cache["ts"] < 1800:
@@ -648,12 +626,9 @@ def get_btc_daily():
     return btc_df
 
 def get_v17_entry_signal(df, params, btc_df):
-    """V17 entry: sub-strategy + BTC regime + weekly filter."""
     sub = params.get("sub_strategy", "Donchian")
     sub_params = params.get("sub_params", {})
     sub_sig = get_strategy_signals(df, sub, sub_params).copy()
-
-    # BTC regime filter
     if params.get("require_btc_regime", True) and btc_df is not None:
         try:
             btc_sma200 = btc_df['close'].rolling(200).mean()
@@ -662,8 +637,6 @@ def get_v17_entry_signal(df, params, btc_df):
             sub_sig[(sub_sig == 1) & (~btc_bull_aligned)] = 0
         except:
             pass
-
-    # Weekly filter
     if params.get("require_weekly", True):
         try:
             weekly = df['close'].resample('W').last()
@@ -676,8 +649,6 @@ def get_v17_entry_signal(df, params, btc_df):
     return sub_sig
 
 def get_v17_exit_reason(df, params, current_pos, since_idx, btc_df, entry_ts, atr_series):
-    """V17 exit checks. Returns reason or None."""
-    # ATR trailing stop (checked on high/low since entry)
     if entry_ts > 0 and len(atr_series) > since_idx and atr_series.iloc[-1] > 0:
         try:
             current_price = df['close'].iloc[-1]
@@ -692,8 +663,6 @@ def get_v17_exit_reason(df, params, current_pos, since_idx, btc_df, entry_ts, at
                     return f"v17_atr_trail (trough={trough:.4f})"
         except:
             pass
-
-    # BTC regime turned bearish
     if params.get("require_btc_regime", True) and btc_df is not None:
         try:
             btc_sma200 = btc_df['close'].rolling(200).mean()
@@ -703,8 +672,6 @@ def get_v17_exit_reason(df, params, current_pos, since_idx, btc_df, entry_ts, at
                 return "btc_regime_bearish"
         except:
             pass
-
-    # Weekly turned bearish
     if params.get("require_weekly", True):
         try:
             weekly = df['close'].resample('W').last()
@@ -717,9 +684,6 @@ def get_v17_exit_reason(df, params, current_pos, since_idx, btc_df, entry_ts, at
             pass
     return None
 
-# ============================================================
-# SIGNAL DISPATCH
-# ============================================================
 def get_ma_cross_signals(df, ma_type, fast, slow):
     close = df["close"]
     if ma_type == "WMA":   f, s = wma(close, fast), wma(close, slow)
@@ -753,18 +717,14 @@ def get_vespa_signals(df, params):
     return sig
 
 def get_strategy_signals(df, strat_type, params):
-    # Portfolio, VESPA, FILTER handled by their own dispatchers
     if strat_type == "PORTFOLIO": return get_portfolio_signals(df, params)
     if strat_type == "VESPA": return get_vespa_signals(df, params)
     if strat_type == "FILTER": return get_filter_signals(df, params)
-    # V17 delegates to entry signal (exit handled separately)
     if strat_type == "V17":
         btc_df = params.get("_btc_df")
         return get_v17_entry_signal(df, params, btc_df)
-    # MA crosses
     if strat_type in ("WMA_CROSS", "DEMA_CROSS", "TMA_CROSS", "HMA_CROSS"):
         return get_ma_cross_signals(df, strat_type.replace("_CROSS", ""), params["fast"], params["slow"])
-
     close = df["close"]
     sig = np.zeros(len(df), dtype=int)
     if strat_type == "MACD":
@@ -789,25 +749,38 @@ def get_strategy_signals(df, strat_type, params):
         vok = df["volume"] > params["vol_mult"] * vma
         buy_raw = (vok & (close > close.shift(1))).fillna(False)
         sell_raw = (vok & (close < close.shift(1))).fillna(False)
-        # 🔧 Edge detection (fix for repeated firing)
         sig[(buy_raw & ~buy_raw.shift(1).fillna(False)).values] = 1
         sig[(sell_raw & ~sell_raw.shift(1).fillna(False)).values] = -1
-    elif strat_type == "SmartB&H":  # 🔧 NEW branch
+    elif strat_type == "SmartB&H":
         trend_len = int(params.get("trend_len", 200))
         trend = sma(close, trend_len)
         buy_raw = (close > trend).fillna(False)
         sell_raw = (close < trend).fillna(False)
         sig[(buy_raw & ~buy_raw.shift(1).fillna(False)).values] = 1
         sig[(sell_raw & ~sell_raw.shift(1).fillna(False)).values] = -1
-    elif strat_type == "Bollinger":  # 🔧 NEW branch
+    elif strat_type == "Bollinger":
         bl = int(params.get("bb_len", 20)); bs = float(params.get("bb_std", 2.0))
         tl = int(params.get("trend_len", 200))
-        import ta as _ta
-        bb = _ta.volatility.BollingerBands(close, window=bl, window_dev=bs)
-        upper = bb.bollinger_hband(); mid = bb.bollinger_mavg()
+        try:
+            import ta as _ta
+            bb = _ta.volatility.BollingerBands(close, window=bl, window_dev=bs)
+            upper = bb.bollinger_hband(); mid = bb.bollinger_mavg()
+        except Exception:
+            mid = close.rolling(bl).mean()
+            std = close.rolling(bl).std()
+            upper = mid + bs * std
         trend = sma(close, tl)
         buy_raw = ((close > upper) & (close > trend)).fillna(False)
         sell_raw = ((close < mid) | (close < trend)).fillna(False)
+        sig[(buy_raw & ~buy_raw.shift(1).fillna(False)).values] = 1
+        sig[(sell_raw & ~sell_raw.shift(1).fillna(False)).values] = -1
+    elif strat_type == "Donchian":
+        n = int(params.get("donchian_len", 20))
+        up = df["high"].rolling(n).max().shift(1)
+        dn = df["low"].rolling(n).min().shift(1)
+        trend = sma(close, int(params.get("trend_len", 200)))
+        buy_raw = ((close > up) & (close > trend)).fillna(False)
+        sell_raw = ((close < dn) | (close < trend)).fillna(False)
         sig[(buy_raw & ~buy_raw.shift(1).fillna(False)).values] = 1
         sig[(sell_raw & ~sell_raw.shift(1).fillna(False)).values] = -1
     return sig
@@ -841,11 +814,7 @@ def get_last_signal(df, strat, params, ftype="NONE", fperiod=0):
         filtered = raw
     return int(filtered[-1]) if len(filtered) > 0 else 0
 
-# ============================================================
-# 🔧 NEW: Exit signal check across FULL history since entry
-# ============================================================
 def find_since_idx(df, entry_ts_ms):
-    """Returns first candle index whose OPEN time > entry_ts_ms."""
     if not entry_ts_ms or entry_ts_ms <= 0:
         return max(0, len(df) - 1)
     try:
@@ -858,8 +827,9 @@ def find_since_idx(df, entry_ts_ms):
         return max(0, len(df) - 1)
 
 def get_exit_fired_since(df, cfg, since_idx, current_pos):
-    """Check if exit signal fired on ANY candle since entry."""
-    raw = get_strategy_signals(df, cfg["exit_strategy"], cfg["exit_params"])
+    if cfg.get("exit_strategy") in (None, "NONE", ""):
+        return False
+    raw = get_strategy_signals(df, cfg["exit_strategy"], cfg.get("exit_params", {}))
     if cfg.get("exit_filter_type") and cfg["exit_filter_type"] != "NONE":
         fval = compute_filter_val(df, cfg["exit_filter_type"], cfg.get("exit_filter_period", 0))
         filtered = apply_filter(raw, df["close"], fval, cfg["exit_filter_type"])
@@ -871,22 +841,365 @@ def get_exit_fired_since(df, cfg, since_idx, current_pos):
         return bool((filtered[since_idx:] == 1).any())
 
 # ============================================================
-# STATE HELPERS
+# STATE: my_key|entry_ts|entry_price|size|mfe_R|scaled|be_set
+# scaled = s1+s2  (plus-separated)
 # ============================================================
 def parse_state(val):
-    """Parse state: my_key|entry_ts|entry_price|size (new) or my_key (old)."""
-    parts = val.split("|")
+    parts = str(val).split("|")
     my_key = "|".join(parts[:3]) if len(parts) >= 3 else val
-    entry_ts = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+    entry_ts = int(parts[3]) if len(parts) > 3 and str(parts[3]).isdigit() else 0
     entry_price = float(parts[4]) if len(parts) > 4 else 0.0
-    size = int(parts[5]) if len(parts) > 5 else 0
-    return my_key, entry_ts, entry_price, size
+    size = int(float(parts[5])) if len(parts) > 5 else 0
+    mfe_R = float(parts[6]) if len(parts) > 6 else 0.0
+    scaled = parts[7] if len(parts) > 7 else ""
+    be_set = parts[8] == "1" if len(parts) > 8 else False
+    return my_key, entry_ts, entry_price, size, mfe_R, scaled, be_set
 
-def encode_state(my_key, entry_ts, entry_price, size):
-    return f"{my_key}|{entry_ts}|{entry_price}|{size}"
+def encode_state(my_key, entry_ts, entry_price, size, mfe_R=0.0, scaled="", be_set=False):
+    return f"{my_key}|{entry_ts}|{entry_price}|{size}|{mfe_R:.4f}|{scaled}|{1 if be_set else 0}"
+
+def scaled_set(scaled_str):
+    if not scaled_str:
+        return set()
+    return set(x for x in scaled_str.split("+") if x)
+
+def scaled_join(sset):
+    return "+".join(sorted(sset))
 
 # ============================================================
-# STRATEGY STATS
+# DYNAMIC EXIT v3
+# ============================================================
+DYNAMIC_EXIT_V3 = {
+    "atr_len": 14, "vol_ma": 50,
+    "score_exit": 62, "score_exit_trend": 70, "score_exit_range": 52,
+    "protect_R": {"15m": 0.65, "30m": 0.7, "1h": 0.8, "4h": 1.0, "1d": 1.15},
+    "be_R": 1.0, "be_buf_R": 0.10,
+    "k0": 2.35, "k_min": 0.95, "k_max": 3.4, "giveback_decay": 0.55,
+    "mfe_lock_curve": [(0.8, 0.55), (1.2, 0.70), (1.8, 0.90), (2.5, 1.15), (4.0, 1.50)],
+    "adx_len": 14, "adx_trend": 22, "adx_range": 16,
+    "ema_fast": 8, "ema_mid": 21, "ema_slow": 55,
+    "vel_bars": 6,
+    "stag_age_h": {"15m": 3, "30m": 5, "1h": 7, "4h": 18, "1d": 40},
+    "swing_L": 3, "swing_R": 2, "rsi_len": 14, "macd": (12, 26, 9),
+    "scales": [
+        {"tag": "s1", "R": 1.10, "portion": 0.28},
+        {"tag": "s2", "R": 1.85, "portion": 0.28},
+        {"tag": "s3", "R": 2.90, "portion": 0.22},
+    ],
+    "age_soft_h": {"15m": 12, "30m": 20, "1h": 30, "4h": 72, "1d": 180},
+    "min_R_soft": 0.30,
+    "w_trail": 34, "w_mfe_lock": 22, "w_structure": 18, "w_momentum": 16,
+    "w_stagnation": 12, "w_volume": 10, "w_time": 10, "w_snap": 28,
+}
+
+def _tf(m, tf, d):
+    return m.get(tf, d) if isinstance(m, dict) else d
+
+def _clamp(x, a, b):
+    return float(max(a, min(b, x)))
+
+def _R(entry, px, atr_v, long):
+    if atr_v is None or atr_v <= 0 or entry <= 0:
+        return 0.0
+    return (px - entry) / atr_v if long else (entry - px) / atr_v
+
+def _macd_hist(c, f=12, s=26, g=9):
+    m = ema(c, f) - ema(c, s)
+    return m - m.ewm(span=g, adjust=False).mean()
+
+def _swings(arr, L=3, R=2, mode="low"):
+    out = []
+    a = np.asarray(arr, dtype=float)
+    n = len(a)
+    for i in range(L, n - R):
+        w = a[i - L:i + R + 1]
+        if mode == "low" and a[i] <= w.min():
+            out.append(i)
+        if mode == "high" and a[i] >= w.max():
+            out.append(i)
+    return out
+
+def _mfe_allowed_giveback(mfe_R, curve):
+    allowed = curve[0][1]
+    for thr, gb in curve:
+        if mfe_R >= thr:
+            allowed = gb
+    return allowed
+
+def detect_regime(df, p):
+    adx_s = adx(df, p["adx_len"])
+    adx_v = float(adx_s.iloc[-1]) if len(adx_s) else 0.0
+    c = df["close"]
+    e1 = float(ema(c, p["ema_fast"]).iloc[-1])
+    e2 = float(ema(c, p["ema_mid"]).iloc[-1])
+    e3 = float(ema(c, p["ema_slow"]).iloc[-1])
+    px = float(c.iloc[-1])
+    strength = _clamp((adx_v - 10) / 30, 0, 1)
+    if adx_v >= p["adx_trend"] and e1 > e2 > e3 and px > e2:
+        return "trend_up", strength, adx_v
+    if adx_v >= p["adx_trend"] and e1 < e2 < e3 and px < e2:
+        return "trend_down", strength, adx_v
+    if adx_v <= p["adx_range"]:
+        return "range", strength, adx_v
+    if px > e3 and e1 > e2:
+        return "trend_up", strength * 0.7, adx_v
+    if px < e3 and e1 < e2:
+        return "trend_down", strength * 0.7, adx_v
+    return "range", strength * 0.5, adx_v
+
+def get_dynamic_exit_v3(df, current_pos, entry_price, entry_ts_ms, since_idx,
+                        timeframe="1h", atr_series=None, params=None,
+                        already_scaled=None, be_already_set=False, mfe_R_state=None):
+    p = params or DYNAMIC_EXIT_V3
+    scaled = set(already_scaled or [])
+    if current_pos == 0 or df is None or len(df) < 50:
+        return None
+
+    long = current_pos > 0
+    close, high, low = df["close"], df["high"], df["low"]
+    vol = df["volume"] if "volume" in df.columns else pd.Series(1.0, index=df.index)
+    px = float(close.iloc[-1])
+    entry = float(entry_price)
+
+    if atr_series is None:
+        atr_series = atr(df, p["atr_len"])
+    atr_v = float(atr_series.iloc[-1])
+    if atr_v <= 0 or entry <= 0:
+        return None
+
+    i0 = int(max(0, min(since_idx, len(df) - 1)))
+    peak = float(high.iloc[i0:].max())
+    trough = float(low.iloc[i0:].min())
+    R = _R(entry, px, atr_v, long)
+    R_peak = _R(entry, peak if long else trough, atr_v, long)
+    mfe = max(R_peak, float(mfe_R_state or 0.0))
+    giveback = max(0.0, mfe - R)
+
+    age_h = 0.0
+    if entry_ts_ms and entry_ts_ms > 0:
+        age_h = (time.time() * 1000 - entry_ts_ms) / 3_600_000.0
+
+    protect_R = _tf(p["protect_R"], timeframe, 0.85)
+    age_soft = _tf(p["age_soft_h"], timeframe, 30)
+    stag_age = _tf(p["stag_age_h"], timeframe, 7)
+
+    regime, reg_str, adx_v = detect_regime(df, p)
+    aligned = (long and regime == "trend_up") or ((not long) and regime == "trend_down")
+    counter = (long and regime == "trend_down") or ((not long) and regime == "trend_up")
+    is_range = regime == "range"
+
+    if aligned and reg_str > 0.45:
+        score_need = p["score_exit_trend"]
+    elif is_range or counter:
+        score_need = p["score_exit_range"]
+    else:
+        score_need = p["score_exit"]
+    score_need -= 4 * len(scaled)
+    score_need = _clamp(score_need, 45, 80)
+
+    atr_ma = float(atr_series.rolling(p["vol_ma"]).mean().iloc[-1]) if len(atr_series) > p["vol_ma"] else atr_v
+    vol_ratio = atr_v / atr_ma if atr_ma > 0 else 1.0
+    vol_f = _clamp(1.0 + (vol_ratio - 1.0) * 0.4, 0.7, 1.45)
+
+    parts, reasons = {}, []
+
+    # snap
+    snap = 0.0
+    if mfe >= 1.15 and R <= 0.35:
+        look = min(4, len(close) - 1)
+        chg = float(close.iloc[-1] - close.iloc[-1 - look])
+        adverse = (chg < 0) if long else (chg > 0)
+        if adverse:
+            intensity = min(1.0, abs(chg) / (atr_v * 1.2))
+            snap = p["w_snap"] * (0.55 + 0.45 * intensity)
+            reasons.append(f"snap:{snap:.0f}")
+    parts["snap"] = snap
+
+    # mfe lock
+    mfe_sc = 0.0
+    if mfe >= protect_R:
+        allowed = _mfe_allowed_giveback(mfe, p["mfe_lock_curve"])
+        if is_range: allowed *= 0.82
+        if aligned: allowed *= 1.12
+        if counter: allowed *= 0.75
+        if giveback > allowed:
+            over = (giveback - allowed) / max(allowed, 1e-6)
+            mfe_sc = p["w_mfe_lock"] * _clamp(0.45 + 0.55 * over, 0, 1.25)
+            reasons.append(f"mfe_lock:{mfe_sc:.0f}")
+    parts["mfe_lock"] = mfe_sc
+
+    # trail
+    trail_sc = 0.0
+    k = p["k0"] * vol_f
+    k *= np.exp(-p["giveback_decay"] * max(0.0, giveback - 0.2))
+    if age_h > stag_age: k *= 0.88
+    if is_range: k *= 0.80
+    if aligned and reg_str > 0.5: k *= 1.12
+    k = _clamp(k, p["k_min"], p["k_max"])
+    if mfe >= protect_R or R >= protect_R:
+        if long:
+            trail = peak - k * atr_v
+            if mfe >= p["be_R"]:
+                trail = max(trail, entry + p["be_buf_R"] * atr_v)
+            dist = (trail - px) / atr_v
+            if dist > 0:
+                trail_sc = p["w_trail"] * _clamp(0.5 + dist / max(k, 0.5), 0, 1.3)
+                reasons.append(f"trail:{trail_sc:.0f}")
+            elif dist > -0.25:
+                trail_sc = p["w_trail"] * 0.25
+        else:
+            trail = trough + k * atr_v
+            if mfe >= p["be_R"]:
+                trail = min(trail, entry - p["be_buf_R"] * atr_v)
+            dist = (px - trail) / atr_v
+            if dist > 0:
+                trail_sc = p["w_trail"] * _clamp(0.5 + dist / max(k, 0.5), 0, 1.3)
+                reasons.append(f"trail:{trail_sc:.0f}")
+            elif dist > -0.25:
+                trail_sc = p["w_trail"] * 0.25
+    parts["trail"] = trail_sc
+
+    # structure
+    st_sc = 0.0
+    if R >= 0.35 or mfe >= 0.7:
+        if long:
+            sw = _swings(low.values[i0:], p["swing_L"], p["swing_R"], "low")
+            if len(sw) >= 2:
+                last = i0 + sw[-1]
+                lvl = float(low.iloc[last])
+                if len(df) - 1 - last <= 15 and px < lvl:
+                    depth = (lvl - px) / atr_v
+                    st_sc = p["w_structure"] * _clamp(0.4 + 0.5 * depth, 0, 1.2)
+                    reasons.append(f"struct:{st_sc:.0f}")
+        else:
+            sw = _swings(high.values[i0:], p["swing_L"], p["swing_R"], "high")
+            if len(sw) >= 2:
+                last = i0 + sw[-1]
+                lvl = float(high.iloc[last])
+                if len(df) - 1 - last <= 15 and px > lvl:
+                    depth = (px - lvl) / atr_v
+                    st_sc = p["w_structure"] * _clamp(0.4 + 0.5 * depth, 0, 1.2)
+                    reasons.append(f"struct:{st_sc:.0f}")
+    parts["structure"] = st_sc
+
+    # momentum
+    mom_sc = 0.0
+    if R >= 0.3 or mfe >= 0.6:
+        hits = 0.0
+        rsi_s = rsi(close, p["rsi_len"])
+        r0, r1 = float(rsi_s.iloc[-1]), float(rsi_s.iloc[-2])
+        f, s, g = p["macd"]
+        hist = _macd_hist(close, f, s, g)
+        h0, h1 = float(hist.iloc[-1]), float(hist.iloc[-2])
+        e1 = float(ema(close, p["ema_fast"]).iloc[-1])
+        e2 = float(ema(close, p["ema_mid"]).iloc[-1])
+        win = min(14, max(5, len(close) - i0))
+        c_win, r_win = close.iloc[-win:], rsi_s.iloc[-win:]
+        if long:
+            if r1 >= 67 and r0 < 62: hits += 1
+            if h1 > 0 and h0 < h1 * 0.5: hits += 1
+            if px < e1 < e2: hits += 1
+            if float(c_win.iloc[-1]) >= float(c_win.max()) * 0.998 and float(r_win.iloc[-1]) < float(r_win.max()) - 5:
+                hits += 1.25
+            lh, ll, lc, lo = map(float, (high.iloc[-1], low.iloc[-1], close.iloc[-1], df["open"].iloc[-1]))
+            rng = max(lh - ll, 1e-12)
+            if (lh - max(lc, lo)) / rng >= 0.55 and mfe >= protect_R:
+                hits += 0.75
+        else:
+            if r1 <= 33 and r0 > 38: hits += 1
+            if h1 < 0 and h0 > h1 * 0.5: hits += 1
+            if px > e1 > e2: hits += 1
+            if float(c_win.iloc[-1]) <= float(c_win.min()) * 1.002 and float(r_win.iloc[-1]) > float(r_win.min()) + 5:
+                hits += 1.25
+            lh, ll, lc, lo = map(float, (high.iloc[-1], low.iloc[-1], close.iloc[-1], df["open"].iloc[-1]))
+            rng = max(lh - ll, 1e-12)
+            if (min(lc, lo) - ll) / rng >= 0.55 and mfe >= protect_R:
+                hits += 0.75
+        reg_boost = 1.25 if counter else (0.85 if aligned else 1.0)
+        mom_sc = p["w_momentum"] * _clamp(hits / 3.5, 0, 1.25) * reg_boost
+        if mom_sc > 3:
+            reasons.append(f"mom:{mom_sc:.0f}")
+    parts["momentum"] = mom_sc
+
+    # stagnation
+    stag_sc = 0.0
+    if age_h >= stag_age and (R >= 0.45 or mfe >= protect_R):
+        lb = min(p["vel_bars"], max(2, len(close) - i0 - 1))
+        if lb >= 3:
+            R_old = _R(entry, float(close.iloc[-1 - lb]), atr_v, long)
+            dR = R - R_old
+            if abs(dR) <= 0.12:
+                stag_sc = p["w_stagnation"] * (0.7 if vol_ratio < 1.05 else 0.4)
+                reasons.append(f"stag:{stag_sc:.0f}")
+            elif dR < -0.25 and mfe >= 1.0:
+                stag_sc = p["w_stagnation"] * _clamp(0.5 + (-dR) / 0.8, 0, 1.2)
+                reasons.append(f"vel:{stag_sc:.0f}")
+    parts["stagnation"] = stag_sc
+
+    # volume
+    vol_sc = 0.0
+    if len(vol) > 30 and (R >= 0.4 or mfe >= 0.8):
+        v_ma = float(vol.rolling(20).mean().iloc[-1])
+        v0 = float(vol.iloc[-1])
+        if v_ma > 0:
+            vr = v0 / v_ma
+            body = abs(float(close.iloc[-1]) - float(df["open"].iloc[-1]))
+            rng = max(float(high.iloc[-1]) - float(low.iloc[-1]), 1e-12)
+            if vr >= 1.8 and body / rng < 0.35 and mfe >= protect_R:
+                vol_sc = p["w_volume"] * 0.9
+                reasons.append(f"vclim:{vol_sc:.0f}")
+            elif vr <= 0.55 and is_range and age_h >= stag_age:
+                vol_sc = p["w_volume"] * 0.55
+                reasons.append(f"vdry:{vol_sc:.0f}")
+    parts["volume"] = vol_sc
+
+    # time
+    time_sc = 0.0
+    if age_h >= age_soft:
+        if R < p["min_R_soft"]:
+            time_sc = p["w_time"] * 1.2
+            reasons.append(f"time:{time_sc:.0f}")
+        else:
+            time_sc = p["w_time"] * _clamp((age_h / age_soft - 1.0), 0, 1.0) * 0.6
+    elif age_h >= stag_age and R < 0.2 and mfe < protect_R:
+        time_sc = p["w_time"] * 0.35
+    parts["time"] = time_sc
+
+    score = float(sum(parts.values()))
+    detail = (f"score={score:.1f}/{score_need:.0f} {regime} R={R:.2f} mfe={mfe:.2f} "
+              f"gb={giveback:.2f} age={age_h:.1f}h | " + ",".join(reasons))
+
+    if score >= score_need:
+        return f"v3_exit [{detail}]"
+    if parts.get("snap", 0) >= p["w_snap"] * 0.9 and mfe >= 1.3:
+        return f"v3_snap [{detail}]"
+
+    for lvl in p["scales"]:
+        if lvl["tag"] in scaled:
+            continue
+        if R >= float(lvl["R"]):
+            if aligned and reg_str > 0.55 and R < float(lvl["R"]) + 0.25:
+                continue
+            return {"action": "scale", "portion": float(lvl["portion"]), "tag": lvl["tag"],
+                    "R": round(R, 3), "mfe": round(mfe, 3), "score": round(score, 1)}
+
+    if (not be_already_set) and R >= p["be_R"]:
+        if long:
+            new_sl = entry + p["be_buf_R"] * atr_v
+            if px > new_sl:
+                return {"action": "move_sl", "new_sl": float(new_sl), "tag": "breakeven",
+                        "R": round(R, 3), "mfe": round(mfe, 3)}
+        else:
+            new_sl = entry - p["be_buf_R"] * atr_v
+            if px < new_sl:
+                return {"action": "move_sl", "new_sl": float(new_sl), "tag": "breakeven",
+                        "R": round(R, 3), "mfe": round(mfe, 3)}
+
+    # always return mfe update hint via side channel not needed; caller tracks mfe
+    return {"action": "hold", "mfe": round(mfe, 4), "R": round(R, 4), "score": round(score, 1)}
+
+# ============================================================
+# STRATEGY STATS / REPORTS / ORDERS
 # ============================================================
 def get_strategy_group(strat_tag):
     if "VESPA" in strat_tag: return "VESPA"
@@ -926,7 +1239,7 @@ def check_closed_positions():
                 pnl = float(closes[0].pnl)
                 exit_price = float(getattr(closes[0], "fill_price", 0) or 0)
         except: pass
-        my_key, entry_ts, entry_price, _ = parse_state(val)
+        my_key, entry_ts, entry_price, *_rest = parse_state(val)
         parts = my_key.split("|")
         symbol = parts[0] if len(parts) >= 1 else contract
         strat_tag = parts[2] if len(parts) >= 3 else "UNKNOWN"
@@ -953,9 +1266,6 @@ def send_strategy_stats():
         lines.append("\n🧪 <i>TESTNET</i>")
         send_telegram("\n".join(lines))
 
-# ============================================================
-# DATA / ORDERS
-# ============================================================
 def fetch_candles(contract, tf, limit=300):
     key = (contract, tf)
     if key in _candles_cache: return _candles_cache[key]
@@ -1014,8 +1324,31 @@ def close_position_market(contract, size):
     except Exception as e:
         print(f"  ❌ Close {contract}: {e}")
 
+def place_reduce_only_size(contract, signed_size):
+    """Partial close: signed_size is the order size (negative to sell for long)."""
+    order = FuturesOrder(contract=contract, size=int(signed_size), price="0", tif="ioc", reduce_only=True)
+    try:
+        futures_api.create_futures_order("usdt", order)
+        return True
+    except Exception as e:
+        print(f"  ⚠️ partial close: {e}")
+        return False
+
+def cancel_price_orders(contract):
+    try:
+        orders = futures_api.list_price_triggered_orders("usdt", status="open")
+        for o in orders:
+            try:
+                init = getattr(o, "initial", None)
+                cname = getattr(init, "contract", None) if init else None
+                if cname == contract:
+                    futures_api.cancel_price_triggered_order("usdt", o.id)
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"  ⚠️ cancel triggers: {e}")
+
 def place_sl_tp(contract, side, sl_price, tp_price, entry_price, size, expiration_secs=86400, place_tp=True):
-    """🔧 Fixed: uses auto_size and configurable expiration."""
     specs = get_contract_specs(contract)
     tick = specs["order_price_round"]
     sl_price = round_to_tick(sl_price, tick)
@@ -1070,12 +1403,12 @@ def send_positions_report():
         pct = ((mark - entry) / entry * 100) if side == "LONG" else ((entry - mark) / entry * 100)
         warn = ""
         if p.contract in state:
-            my_key, entry_ts, _, _ = parse_state(state[p.contract])
+            my_key, entry_ts, *_ = parse_state(state[p.contract])
             parts = my_key.split("|")
             tf = parts[1] if len(parts) >= 2 else "1h"
             max_h = MAX_HOLDING_HOURS.get(tf, 72)
             if age_h > max_h * 0.9:
-                warn = f" ⚠️ {age_h:.0f}h/{max_h}h (near max)"
+                warn = f" ⚠️ {age_h:.0f}h/{max_h}h"
         lines.append(
             f"{'🟢' if side == 'LONG' else '🔴'} <b>{p.contract}</b> {side} | {abs(size)}\n"
             f"   ⏱ {dur}{warn} | Entry: {entry:.6f} | Mark: {mark:.6f}\n"
@@ -1100,7 +1433,7 @@ def send_trade_stats():
     )
 
 # ============================================================
-# TRADING LOGIC (with all fixes)
+# TRADING LOGIC
 # ============================================================
 def process_config(cfg):
     symbol = cfg["symbol"]
@@ -1139,7 +1472,7 @@ def process_config(cfg):
     if contract in cooldown and time.time() - cooldown[contract] < COOLDOWN_HOURS * 3600:
         return
 
-    # ═══════ ENTRY PATH ═══════
+    # ═══════ ENTRY ═══════
     if current_pos == 0:
         if contract in state:
             cooldown[contract] = time.time()
@@ -1147,7 +1480,6 @@ def process_config(cfg):
             del state[contract]
             save_json(STATE_FILE, state)
 
-        # Get entry signal
         if strat == "V17":
             btc_df = get_btc_daily()
             entry_params = dict(cfg["entry_params"])
@@ -1173,7 +1505,6 @@ def process_config(cfg):
             equity = _equity_cache.get("usdt", 0.0)
             if equity <= 0: return
 
-            # V17: scale risk by weight
             if strat == "V17":
                 weight = cfg["entry_params"].get("weight", 0.1)
                 effective_risk_pct = RISK_PCT * (weight / 0.1)
@@ -1204,7 +1535,7 @@ def process_config(cfg):
                 print(f"  📈 LONG {symbol} {tf} [{strat_tag}]")
                 if place_market_order(contract, size):
                     entry_ts = int(time.time() * 1000)
-                    state[contract] = encode_state(my_key, entry_ts, price, size)
+                    state[contract] = encode_state(my_key, entry_ts, price, size, 0.0, "", False)
                     save_json(STATE_FILE, state)
                     place_sl_tp(contract, "long", price - sl_dist, price + tp_dist, price, size,
                                 expiration_secs=max_hold_secs, place_tp=use_tp)
@@ -1213,15 +1544,14 @@ def process_config(cfg):
                         f"🏷 <b>Strategy: {strat_tag}</b> (Group: {group})\n"
                         f"💰 Entry: {price:.6f} | 📦 Size: {size}\n"
                         f"🛡️ SL: {price - sl_dist:.6f}\n"
-                        f"{'🎯 TP: ' + f'{price + tp_dist:.6f}' if use_tp else '🎯 TP: trailing'}\n"
-                        f"⏰ Max holding: {max_hold_secs/3600:.0f}h\n"
-                        f"🧪 <i>TESTNET</i>"
+                        f"{'🎯 TP: ' + f'{price + tp_dist:.6f}' if use_tp else '🎯 TP: dynamic v3'}\n"
+                        f"⏰ Max holding: {max_hold_secs/3600:.0f}h\n🧪 <i>TESTNET</i>"
                     )
             elif entry_sig == -1:
                 print(f"  📉 SHORT {symbol} {tf} [{strat_tag}]")
                 if place_market_order(contract, -size):
                     entry_ts = int(time.time() * 1000)
-                    state[contract] = encode_state(my_key, entry_ts, price, size)
+                    state[contract] = encode_state(my_key, entry_ts, price, size, 0.0, "", False)
                     save_json(STATE_FILE, state)
                     place_sl_tp(contract, "short", price + sl_dist, price - tp_dist, price, size,
                                 expiration_secs=max_hold_secs, place_tp=use_tp)
@@ -1230,75 +1560,143 @@ def process_config(cfg):
                         f"🏷 <b>Strategy: {strat_tag}</b> (Group: {group})\n"
                         f"💰 Entry: {price:.6f} | 📦 Size: {size}\n"
                         f"🛡️ SL: {price + sl_dist:.6f}\n"
-                        f"{'🎯 TP: ' + f'{price - tp_dist:.6f}' if use_tp else '🎯 TP: trailing'}\n"
-                        f"⏰ Max holding: {max_hold_secs/3600:.0f}h\n"
-                        f"🧪 <i>TESTNET</i>"
+                        f"{'🎯 TP: ' + f'{price - tp_dist:.6f}' if use_tp else '🎯 TP: dynamic v3'}\n"
+                        f"⏰ Max holding: {max_hold_secs/3600:.0f}h\n🧪 <i>TESTNET</i>"
                     )
 
-    # ═══════ EXIT PATH (with all fixes) ═══════
+    # ═══════ EXIT ═══════
     else:
         owner_val = state.get(contract)
         if owner_val is None:
-            state[contract] = encode_state(my_key, int(time.time() * 1000), 0.0, abs(current_pos))
+            state[contract] = encode_state(my_key, int(time.time() * 1000),
+                                           float(pos_info.get("entry_price") or 0), abs(current_pos))
             save_json(STATE_FILE, state)
             owner_val = state[contract]
-        owner_key, entry_ts, entry_price_state, size_state = parse_state(owner_val)
-        if owner_key != my_key:
-            return  # Another config owns this contract
 
-        # Determine entry timestamp (fall back to exchange open_time if needed)
+        owner_key, entry_ts, entry_price_state, size_state, mfe_R, scaled_str, be_set = parse_state(owner_val)
+        if owner_key != my_key:
+            return
+
         if entry_ts == 0 and pos_info and pos_info.get("open_time"):
-            entry_ts = pos_info["open_time"]
+            entry_ts = pos_info["open_time"] * 1000 if pos_info["open_time"] < 1e12 else pos_info["open_time"]
         since_idx = find_since_idx(df, entry_ts)
 
-        # Position age
         age_hours = 0
         if entry_ts > 0:
             age_hours = (time.time() * 1000 - entry_ts) / (1000 * 3600)
 
+        entry_px = float(pos_info.get("entry_price") or entry_price_state or df["close"].iloc[-1])
+        atr_series = atr(df, 14)
         exit_reason = None
 
-        # 1. Signal-based exit (checked across FULL history since entry) 🔧 MAIN FIX
-        if strat != "V17":
+        # --- 0) DYNAMIC EXIT v3 (priority) ---
+        dyn = get_dynamic_exit_v3(
+            df=df,
+            current_pos=current_pos,
+            entry_price=entry_px,
+            entry_ts_ms=entry_ts,
+            since_idx=since_idx,
+            timeframe=tf,
+            atr_series=atr_series,
+            already_scaled=scaled_set(scaled_str),
+            be_already_set=be_set,
+            mfe_R_state=mfe_R,
+        )
+
+        # update mfe in state even on hold
+        new_mfe = mfe_R
+        if isinstance(dyn, dict) and "mfe" in dyn:
+            new_mfe = max(mfe_R, float(dyn["mfe"]))
+        elif isinstance(dyn, str):
+            # recompute peak quickly
+            long = current_pos > 0
+            peak = float(df["high"].iloc[since_idx:].max())
+            trough = float(df["low"].iloc[since_idx:].min())
+            atr_v = float(atr_series.iloc[-1])
+            px = float(df["close"].iloc[-1])
+            new_mfe = max(mfe_R, _R(entry_px, peak if long else trough, atr_v, long))
+
+        if isinstance(dyn, str):
+            exit_reason = dyn
+
+        elif isinstance(dyn, dict):
+            if dyn.get("action") == "scale":
+                portion = float(dyn["portion"])
+                close_sz = max(1, int(abs(current_pos) * portion))
+                partial = -close_sz if current_pos > 0 else close_sz
+                if place_reduce_only_size(contract, partial):
+                    sc = scaled_set(scaled_str)
+                    sc.add(dyn["tag"])
+                    state[contract] = encode_state(
+                        owner_key, entry_ts, entry_price_state, abs(current_pos) - close_sz,
+                        new_mfe, scaled_join(sc), be_set
+                    )
+                    save_json(STATE_FILE, state)
+                    send_telegram(
+                        f"✂️ <b>SCALE {dyn['tag']}</b> {symbol} {tf}\n"
+                        f"R={dyn.get('R')} mfe={dyn.get('mfe')} score={dyn.get('score')}\n"
+                        f"portion={portion:.0%} size={close_sz}\n🧪 TESTNET"
+                    )
+                return
+
+            if dyn.get("action") == "move_sl":
+                new_sl = float(dyn["new_sl"])
+                side = "long" if current_pos > 0 else "short"
+                max_hold_secs = MAX_HOLDING_HOURS.get(tf, 72) * 3600
+                cancel_price_orders(contract)
+                # only SL to BE; keep TP off (dynamic handles rest)
+                place_sl_tp(contract, side, new_sl, new_sl, entry_px, abs(current_pos),
+                            expiration_secs=max_hold_secs, place_tp=False)
+                state[contract] = encode_state(
+                    owner_key, entry_ts, entry_price_state, size_state,
+                    new_mfe, scaled_str, True
+                )
+                save_json(STATE_FILE, state)
+                print(f"  🔒 BE SL {contract} @ {new_sl:.6f}")
+                # continue to allow other exits same scan
+
+            if dyn.get("action") == "hold":
+                if abs(new_mfe - mfe_R) > 1e-6:
+                    state[contract] = encode_state(
+                        owner_key, entry_ts, entry_price_state, size_state,
+                        new_mfe, scaled_str, be_set
+                    )
+                    save_json(STATE_FILE, state)
+
+        # --- 1) strategy signal exit ---
+        if exit_reason is None and strat != "V17":
             if get_exit_fired_since(df, cfg, since_idx, current_pos):
                 exit_reason = "signal_exit"
 
-        # 2. V17-specific exits 🔧 NEW
+        # --- 2) V17 exits ---
         if exit_reason is None and strat == "V17":
             btc_df = get_btc_daily()
-            atr_series = atr(df, 14)
             v17_reason = get_v17_exit_reason(df, cfg["entry_params"], current_pos,
                                               since_idx, btc_df, entry_ts, atr_series)
             if v17_reason:
                 exit_reason = v17_reason
 
-        # 3. Force close if max holding time exceeded 🔧 MAIN FIX
+        # --- 3) max holding ---
         max_hold = MAX_HOLDING_HOURS.get(tf, 72)
         if exit_reason is None and age_hours > max_hold:
             exit_reason = f"max_holding_{age_hours:.0f}h"
 
-        # Execute exit
         if exit_reason:
             print(f"  🔄 Exit {symbol} [{strat_tag}] reason={exit_reason}")
             pnl = pos_info["unrealised_pnl"]
             mark_price = pos_info.get("mark_price", 0)
-            entry_px = pos_info.get("entry_price", 0)
             side = "LONG" if current_pos > 0 else "SHORT"
-
+            cancel_price_orders(contract)
             close_position_market(contract, current_pos)
-
-            # Cleanup state
             del state[contract]
             save_json(STATE_FILE, state)
             cooldown[contract] = time.time()
             save_json(COOLDOWN_FILE, cooldown)
-
             record_trade(group, symbol, side, entry_px, mark_price, pnl, exit_reason)
-
             send_telegram(
                 f"🚪 <b>CLOSED</b> {side} {symbol} {tf}\n"
                 f"🏷 <b>Strategy: {strat_tag}</b> (Group: {group})\n"
-                f"🔚 Reason: <b>{exit_reason}</b>\n"
+                f"🔚 Reason: <b>{exit_reason[:180]}</b>\n"
                 f"⏱ {age_hours:.1f}h | 📊 {'✅' if pnl >= 0 else '❌'} {pnl:+.4f} USDT\n"
                 f"🧪 <i>TESTNET</i>"
             )
@@ -1328,7 +1726,7 @@ def main():
     print(f"   FILTER:    {len(FILTER_CONFIGS)}")
     print(f"   PORTFOLIO: {len(PORTFOLIO_CONFIGS)}")
     print(f"   V17:       {len(V17_CONFIGS)}")
-    print(f"⏰ Max holding: 15m=24h, 30m=48h, 1h=72h, 4h=168h, 1d=336h")
+    print(f"🧠 Exit: DYNAMIC v3 + signal + max_holding")
     print("=" * 60)
 
     if not API_KEY or not API_SECRET:
