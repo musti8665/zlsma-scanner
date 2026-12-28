@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Gate.io Futures TestNet — Adaptive Engine v6.5 HIGH-CONFIDENCE (FULL)
-=====================================================================
-Multi-factor Confidence Exit (0-100) + Structure Veto + Anti-Chop Filter
+Gate.io Futures TestNet — Adaptive Engine v6.6 HIGH-CONFIDENCE + MTF Confirm
+===========================================================================
+- Multi-factor Confidence Exit (0-100)
+- Structure Veto on 1h (main TF)
+- 15m Structure Confirm (bonus score, no veto override) for 1h positions
+- Anti-Chop / ATR compression filter
+- Full stats + position metadata + SL/TP tracking
 """
 
 import os, sys, json, time, requests, html
@@ -37,7 +41,7 @@ def send_telegram(text):
 if "testnet" not in GATE_HOST.lower():
     print("❌ SAFETY: not testnet"); sys.exit(99)
 
-print("🧪 GATE TESTNET — Engine v6.5 HIGH-CONFIDENCE")
+print("🧪 GATE TESTNET — Engine v6.6 HIGH-CONFIDENCE + MTF")
 
 # ============================================================
 # RISK & GENERAL PARAMS
@@ -782,7 +786,7 @@ def get_strategy_group(tag):
     return "ORIGINAL"
 
 # ============================================================
-# CONFIDENCE ENGINE
+# CONFIDENCE ENGINE + MTF 15m
 # ============================================================
 def _clamp(x, a, b): return float(max(a, min(b, x)))
 def _tf(m, tf, d): return m.get(tf, d) if isinstance(m, dict) else d
@@ -802,7 +806,44 @@ def _macd_h(c, f=12, s=26, g=9):
     m = ema(c, f) - ema(c, s)
     return m - m.ewm(span=g, adjust=False).mean()
 
-def calculate_exit_confidence(df, pos, entry, mfe, R, gb, since_idx, tf, group, atr_s, btc_df=None):
+def _structure_break_15m_confirm(contract, pos, entry_ts_ms):
+    """
+    بررسی شکست ساختار در تایم ۱۵ دقیقه برای پوزیشن‌های 1h.
+    خروجی: (bool شکست, امتیاز 0-10)
+    """
+    if not contract or not entry_ts_ms or entry_ts_ms <= 0:
+        return False, 0.0
+    try:
+        df15 = fetch_candles(contract, "15m", 200)
+        if df15 is None or len(df15) < 30:
+            return False, 0.0
+
+        i0_15 = find_since_idx(df15, entry_ts_ms)
+        if i0_15 >= len(df15) - 3:
+            return False, 0.0
+
+        long = pos > 0
+        close15 = df15["close"]
+        px15 = float(close15.iloc[-1])
+
+        if long:
+            sw = _swings(df15["low"].values[i0_15:], 3, 2, "low")
+            if len(sw) >= 2:
+                lvl = float(df15["low"].iloc[i0_15 + sw[-1]])
+                if px15 < lvl:
+                    return True, 10.0
+        else:
+            sw = _swings(df15["high"].values[i0_15:], 3, 2, "high")
+            if len(sw) >= 2:
+                lvl = float(df15["high"].iloc[i0_15 + sw[-1]])
+                if px15 > lvl:
+                    return True, 10.0
+    except Exception:
+        pass
+    return False, 0.0
+
+def calculate_exit_confidence(df, pos, entry, mfe, R, gb, since_idx, tf, group, atr_s,
+                              contract=None, entry_ts_ms=0, btc_df=None):
     p = EXIT_TREND if group in TREND_GROUPS else EXIT_MEAN
     long = pos > 0
     close = df["close"]; high = df["high"]; low = df["low"]; vol = df["volume"]
@@ -850,6 +891,14 @@ def calculate_exit_confidence(df, pos, entry, mfe, R, gb, since_idx, tf, group, 
         if mfe >= 1.35 and gb >= gb_min and not is_choppy:
             veto_reason = "structure_intact_veto"
     max_score += 25.0
+
+    # 2.5. Structure 15m Confirm (وزن 10 - فقط برای TF=1h)
+    if tf == "1h" and contract:
+        sb15, s15_score = _structure_break_15m_confirm(contract, pos, entry_ts_ms)
+        if sb15:
+            score += s15_score
+            details.append(f"struct15m:+{s15_score:.0f}/10")
+        max_score += 10.0
 
     # 3. Momentum (وزن 25)
     mom_score = 0.0
@@ -903,11 +952,14 @@ def calculate_exit_confidence(df, pos, entry, mfe, R, gb, since_idx, tf, group, 
     score += btc_score; max_score += 10.0
     if btc_score > 0: details.append(f"btc:{btc_score:.0f}/10")
 
-    # 7. Time/Stagnation (وزن 5)
-    age = ((time.time() * 1000 - 0) / 3.6e6)  # placeholder, replaced below in caller
-    t_soft = p["age_soft_h"].get(tf, 28)
-    # (زمان واقعی در exit_engine پاس داده می‌شود؛ اینجا فقط سقف وزن)
+    # 7. Time (وزن 5)
     max_score += 5.0
+    if entry_ts_ms and entry_ts_ms > 0:
+        age_h = (time.time() * 1000 - entry_ts_ms) / 3.6e6
+        t_soft = p["age_soft_h"].get(tf, 28)
+        if age_h >= t_soft and R < 0.25:
+            score += 5.0
+            details.append("time:5/5")
 
     confidence = (score / max_score * 100.0) if max_score > 0 else 0.0
     if veto_reason:
@@ -917,10 +969,11 @@ def calculate_exit_confidence(df, pos, entry, mfe, R, gb, since_idx, tf, group, 
     return confidence, details, veto_reason, is_choppy
 
 # ============================================================
-# EXIT ENGINE v6.5
+# EXIT ENGINE v6.6
 # ============================================================
 def exit_engine_v6_high_conf(df, pos, entry_px, entry_ts_ms, since_idx, tf="1h", group="ORIGINAL",
-                             atr_s=None, scaled=None, be_set=False, mfe_state=0.0, btc_df=None):
+                             atr_s=None, scaled=None, be_set=False, mfe_state=0.0,
+                             contract=None, btc_df=None):
     p = EXIT_TREND if group in TREND_GROUPS else EXIT_MEAN
     scaled = set(scaled or [])
     if pos == 0 or df is None or len(df) < 50: return None
@@ -941,9 +994,10 @@ def exit_engine_v6_high_conf(df, pos, entry_px, entry_ts_ms, since_idx, tf="1h",
     age = ((time.time() * 1000 - entry_ts_ms) / 3.6e6) if entry_ts_ms else 0.0
 
     conf, conf_details, veto, is_choppy = calculate_exit_confidence(
-        df, pos, entry, mfe, R, gb, since_idx, tf, group, atr_s, btc_df)
+        df, pos, entry, mfe, R, gb, since_idx, tf, group, atr_s,
+        contract=contract, entry_ts_ms=entry_ts_ms, btc_df=btc_df)
 
-    # اگر نویزی است، فقط SL را جابجا کن
+    # فیلتر نویز: فقط SL را جابجا کن
     if is_choppy and R > 0 and conf < p["conf_exit_full"]:
         k = max(p["k_min"], p["tight_k"])
         if long:
@@ -961,7 +1015,7 @@ def exit_engine_v6_high_conf(df, pos, entry_px, entry_ts_ms, since_idx, tf="1h",
 
     # خروج کامل بر اساس اطمینان
     if conf >= p["conf_exit_full"]:
-        return f"v6.5_exit_conf (conf={conf:.0f}% mfe={mfe:.2f} gb={gb:.2f} | {' '.join(conf_details)})"
+        return f"v6.6_exit_conf (conf={conf:.0f}% mfe={mfe:.2f} gb={gb:.2f} | {' '.join(conf_details)})"
     elif conf >= p["conf_exit_partial"] and R >= 0.5:
         return {"action": "scale", "portion": 0.50, "tag": "conf_partial",
                 "R": round(R, 3), "mfe": round(mfe, 3), "score": round(conf, 1)}
@@ -976,16 +1030,6 @@ def exit_engine_v6_high_conf(df, pos, entry_px, entry_ts_ms, since_idx, tf="1h",
     if mfe >= p["tight_after_mfe"]: k = min(k, p["tight_k"])
     if age > stag_age: k *= 0.88
     k = _clamp(k, p["k_min"], p["k_max"])
-
-    if mfe >= protect or R >= protect:
-        if long:
-            trail = peak - k * a
-            if mfe >= p["be_R"]: trail = max(trail, entry + p["be_buf_R"] * a)
-            dist = (trail - px) / a
-        else:
-            trail = trough + k * a
-            if mfe >= p["be_R"]: trail = min(trail, entry - p["be_buf_R"] * a)
-            dist = (px - trail) / a
 
     # Scales استاندارد R-based
     for lvl in p["scales"]:
@@ -1427,7 +1471,7 @@ def process_config(cfg):
             f"{'📈' if sig==1 else '📉'} <b>{side}</b> {tg_esc(symbol)} {tf}\n"
             f"🏷 {tg_esc(tag)}\n💰 {fill:.6f} | size {size}\n"
             f"🛡 SL: {sl_price:.6f}\n"
-            f"{'🎯 TP: ' + f'{tp_price:.6f}' if use_tp else '🎯 TP: dynamic'}\n🧪 v6.5")
+            f"{'🎯 TP: ' + f'{tp_price:.6f}' if use_tp else '🎯 TP: dynamic'}\n🧪 v6.6")
         return
 
     # EXIT
@@ -1448,7 +1492,8 @@ def process_config(cfg):
 
     dyn = exit_engine_v6_high_conf(
         df, cur, entry_px, entry_ts, since, tf, group, atr_s,
-        scaled_set(sc_str), be, mfe, btc_df=btc_df_for_exit)
+        scaled_set(sc_str), be, mfe,
+        contract=contract, btc_df=btc_df_for_exit)
 
     new_mfe = mfe
     if isinstance(dyn, dict) and dyn.get("mfe") is not None:
@@ -1470,7 +1515,7 @@ def process_config(cfg):
                 state[contract] = encode_state(key, entry_ts, eprice, max(0, abs(cur)-csz),
                                                new_mfe, scaled_join(sc), be)
                 save_json(STATE_FILE, state)
-                send_telegram(f"✂️ <b>{tg_esc(dyn['tag'])}</b> {tg_esc(symbol)} R={dyn.get('R')} mfe={dyn.get('mfe')} score={dyn.get('score')}\n🧪 v6.5")
+                send_telegram(f"✂️ <b>{tg_esc(dyn['tag'])}</b> {tg_esc(symbol)} R={dyn.get('R')} mfe={dyn.get('mfe')} score={dyn.get('score')}\n🧪 v6.6")
             return
         if dyn.get("action") == "move_sl":
             cancel_price_orders(contract)
@@ -1525,7 +1570,7 @@ def process_config(cfg):
 
         send_telegram(
             f"🚪 <b>CLOSED</b> {side} {tg_esc(symbol)}\n{tg_esc(str(reason)[:220])}\n"
-            f"{age:.1f}h | {pnl:+.4f} USDT\n🧪 v6.5")
+            f"{age:.1f}h | {pnl:+.4f} USDT\n🧪 v6.6")
 
 def update_account_info():
     global _account_ok
@@ -1546,7 +1591,7 @@ def update_account_info():
 
 def main():
     print("=" * 60)
-    print(f"🚀 {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC | v6.5 HIGH-CONFIDENCE")
+    print(f"🚀 {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC | v6.6 HIGH-CONF + MTF")
     print("=" * 60)
     if not API_KEY or not API_SECRET:
         sys.exit(1)
