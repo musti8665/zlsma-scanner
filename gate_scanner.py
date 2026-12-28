@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Gate.io Futures TestNet — Adaptive Engine v6 PROFIT-LOCK
-========================================================
-+ Full stats: per-strategy performance, open positions with strategy/SL/TP/R
+Gate.io Futures TestNet — Adaptive Engine v6.5 HIGH-CONFIDENCE (FULL)
+=====================================================================
+Multi-factor Confidence Exit (0-100) + Structure Veto + Anti-Chop Filter
 """
 
 import os, sys, json, time, requests, html
@@ -24,8 +24,7 @@ def tg_esc(s):
     return html.escape(str(s), quote=False)
 
 def send_telegram(text):
-    if not TG_TOKEN or not TG_CHAT_ID:
-        return
+    if not TG_TOKEN or not TG_CHAT_ID: return
     try:
         requests.post(
             f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage",
@@ -38,10 +37,10 @@ def send_telegram(text):
 if "testnet" not in GATE_HOST.lower():
     print("❌ SAFETY: not testnet"); sys.exit(99)
 
-print("🧪 GATE TESTNET — Engine v6 PROFIT-LOCK + Full Stats")
+print("🧪 GATE TESTNET — Engine v6.5 HIGH-CONFIDENCE")
 
 # ============================================================
-# RISK
+# RISK & GENERAL PARAMS
 # ============================================================
 RISK_PCT             = 0.02
 ATR_MULT_SL_BASE     = 2.5
@@ -75,15 +74,17 @@ STRATEGY_GROUPS = ["ORIGINAL", "VESPA", "FILTER", "PORTFOLIO", "V17"]
 TREND_GROUPS = {"ORIGINAL", "VESPA", "V17"}
 MEAN_GROUPS  = {"FILTER", "PORTFOLIO"}
 
-# ---- Exit profiles ----
+# ============================================================
+# HIGH-CONFIDENCE EXIT PROFILES
+# ============================================================
 EXIT_TREND = {
-    "score_exit": 64, "score_exit_trend": 74, "score_exit_range": 54,
+    "conf_exit_full": 75,
+    "conf_exit_partial": 60,
     "protect_R": {"15m": 0.65, "30m": 0.75, "1h": 0.85, "4h": 1.0, "1d": 1.15},
     "be_R": 1.0, "be_buf_R": 0.10,
     "k0": 2.35, "k_min": 1.0, "k_max": 3.4, "giveback_decay": 0.50,
-    "tight_after_mfe": 1.5, "tight_k": 1.25,
-    "mfe_curve": [(0.8, 0.55), (1.2, 0.72), (1.8, 0.95), (2.5, 1.20), (4.0, 1.55)],
-    "giveback_force": 1.05,
+    "tight_after_mfe": 1.65, "tight_k": 1.25,
+    "giveback_force_base": 1.35,
     "scales": [
         {"tag": "s1", "R": 1.10, "portion": 0.30},
         {"tag": "s2", "R": 1.80, "portion": 0.28},
@@ -92,18 +93,16 @@ EXIT_TREND = {
     "stag_age_h": {"15m": 3, "30m": 5, "1h": 7, "4h": 18, "1d": 40},
     "age_soft_h": {"15m": 12, "30m": 20, "1h": 30, "4h": 70, "1d": 180},
     "min_R_soft": 0.30, "vel_bars": 6, "stag_delta_R": 0.10,
-    "w_trail": 34, "w_mfe": 26, "w_struct": 16, "w_mom": 14,
-    "w_stag": 16, "w_vol": 10, "w_time": 12, "w_snap": 28,
 }
 
 EXIT_MEAN = {
-    "score_exit": 56, "score_exit_trend": 66, "score_exit_range": 48,
+    "conf_exit_full": 65,
+    "conf_exit_partial": 50,
     "protect_R": {"15m": 0.55, "30m": 0.6, "1h": 0.7, "4h": 0.85, "1d": 1.0},
     "be_R": 0.85, "be_buf_R": 0.08,
     "k0": 1.9, "k_min": 0.85, "k_max": 2.8, "giveback_decay": 0.65,
     "tight_after_mfe": 1.2, "tight_k": 1.05,
-    "mfe_curve": [(0.6, 0.42), (1.0, 0.58), (1.5, 0.75), (2.2, 0.95), (3.2, 1.20)],
-    "giveback_force": 0.85,
+    "giveback_force_base": 0.90,
     "scales": [
         {"tag": "s1", "R": 0.95, "portion": 0.35},
         {"tag": "s2", "R": 1.55, "portion": 0.30},
@@ -112,9 +111,9 @@ EXIT_MEAN = {
     "stag_age_h": {"15m": 2, "30m": 4, "1h": 5, "4h": 12, "1d": 28},
     "age_soft_h": {"15m": 8, "30m": 14, "1h": 22, "4h": 48, "1d": 120},
     "min_R_soft": 0.25, "vel_bars": 5, "stag_delta_R": 0.08,
-    "w_trail": 38, "w_mfe": 28, "w_struct": 18, "w_mom": 16,
-    "w_stag": 18, "w_vol": 10, "w_time": 14, "w_snap": 30,
 }
+
+GB_TF_SCALE = {"15m": 0.85, "30m": 0.90, "1h": 0.95, "4h": 1.05, "1d": 1.10}
 
 # ============================================================
 # CONFIGS
@@ -151,7 +150,8 @@ ORIGINAL_CONFIGS = [
 ]
 
 VESPA_CONFIGS = [
-    {"symbol": s, "timeframe": "4h", "entry_strategy": "VESPA", "entry_params": p, "exit_strategy": "VESPA", "exit_params": p}
+    {"symbol": s, "timeframe": "4h", "entry_strategy": "VESPA", "entry_params": p,
+     "exit_strategy": "VESPA", "exit_params": p}
     for s, p in [
         ("FET/USDT",  {"vlen": 16, "vsm": 8, "fast": 13, "slow": 36, "thr": 0.028}),
         ("INJ/USDT",  {"vlen": 16, "vsm": 8, "fast": 20, "slow": 50, "thr": 0.028}),
@@ -237,7 +237,7 @@ V17_CONFIGS = [
 BEST_CONFIGS = ORIGINAL_CONFIGS + VESPA_CONFIGS + FILTER_CONFIGS + PORTFOLIO_CONFIGS + V17_CONFIGS
 
 # ============================================================
-# CLIENT
+# CLIENT & CACHE
 # ============================================================
 config = Configuration(key=API_KEY, secret=API_SECRET, host=GATE_HOST)
 futures_api = FuturesApi(ApiClient(config))
@@ -278,40 +278,6 @@ def clear_position_meta(contract):
     if contract in m:
         del m[contract]
         save_json(POSITION_META_FILE, m)
-
-def get_contracts():
-    if "usdt" not in _contracts_cache:
-        try: _contracts_cache["usdt"] = futures_api.list_futures_contracts("usdt")
-        except: _contracts_cache["usdt"] = []
-    return _contracts_cache["usdt"]
-
-def get_contract_specs(contract):
-    if contract in _specs_cache: return _specs_cache[contract]
-    for c in get_contracts():
-        if c.name == contract:
-            sp = {
-                "quanto_multiplier": float(c.quanto_multiplier),
-                "order_size_min": int(c.order_size_min),
-                "order_size_max": int(c.order_size_max),
-                "order_price_round": float(getattr(c, "order_price_round", 0.0001) or 0.0001),
-            }
-            _specs_cache[contract] = sp
-            return sp
-    return {"quanto_multiplier": 1.0, "order_size_min": 1, "order_size_max": MAX_CONTRACTS, "order_price_round": 0.0001}
-
-def round_to_tick(p, t):
-    return p if t <= 0 else round(p / t) * t
-
-def drop_forming(df, tf):
-    if df is None or len(df) < 3 or not USE_CLOSED_BARS_ONLY:
-        return df
-    sec = TF_SECONDS.get(tf, 3600)
-    try:
-        if time.time() < int(df.index[-1].timestamp()) + sec - 1:
-            return df.iloc[:-1].copy()
-    except Exception:
-        pass
-    return df
 
 # ============================================================
 # INDICATORS
@@ -407,8 +373,7 @@ def adx(df, n=14):
 def _wma_np(a, n):
     w = np.arange(n, 0, -1).astype(float)
     o = np.full(len(a), np.nan)
-    if len(a) >= n:
-        o[n - 1:] = np.convolve(a, w, "valid") / w.sum()
+    if len(a) >= n: o[n - 1:] = np.convolve(a, w, "valid") / w.sum()
     return o
 
 def hma_series(s, n):
@@ -560,13 +525,44 @@ def resolve_contract(symbol):
         if c.name == alt: return alt
     return None
 
+def get_contracts():
+    if "usdt" not in _contracts_cache:
+        try: _contracts_cache["usdt"] = futures_api.list_futures_contracts("usdt")
+        except: _contracts_cache["usdt"] = []
+    return _contracts_cache["usdt"]
+
+def get_contract_specs(contract):
+    if contract in _specs_cache: return _specs_cache[contract]
+    for c in get_contracts():
+        if c.name == contract:
+            sp = {
+                "quanto_multiplier": float(c.quanto_multiplier),
+                "order_size_min": int(c.order_size_min),
+                "order_size_max": int(c.order_size_max),
+                "order_price_round": float(getattr(c, "order_price_round", 0.0001) or 0.0001),
+            }
+            _specs_cache[contract] = sp
+            return sp
+    return {"quanto_multiplier": 1.0, "order_size_min": 1, "order_size_max": MAX_CONTRACTS, "order_price_round": 0.0001}
+
+def round_to_tick(p, t):
+    return p if t <= 0 else round(p / t) * t
+
+def drop_forming(df, tf):
+    if df is None or len(df) < 3 or not USE_CLOSED_BARS_ONLY: return df
+    sec = TF_SECONDS.get(tf, 3600)
+    try:
+        if time.time() < int(df.index[-1].timestamp()) + sec - 1:
+            return df.iloc[:-1].copy()
+    except: pass
+    return df
+
 def fetch_candles(contract, tf, limit=400):
     key = (contract, tf)
     now = time.time()
     if key in _candles_cache:
         ts, df = _candles_cache[key]
-        if now - ts < CANDLE_CACHE_TTL:
-            return df
+        if now - ts < CANDLE_CACHE_TTL: return df
     try:
         r = requests.get(f"{GATE_HOST}/futures/usdt/candlesticks",
                          params={"contract": contract, "interval": tf, "limit": limit}, timeout=15)
@@ -576,15 +572,13 @@ def fetch_candles(contract, tf, limit=400):
         df = pd.DataFrame(data)
         df["t"] = pd.to_datetime(df["t"].astype(int), unit="s", utc=True)
         df = df.set_index("t").sort_index()
-        for col in ["o", "h", "l", "c", "v"]:
-            df[col] = df[col].astype(float)
+        for col in ["o", "h", "l", "c", "v"]: df[col] = df[col].astype(float)
         df = df.rename(columns={"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"})
         df = drop_forming(df, tf)
         if df is None or len(df) < MIN_BARS: return None
         _candles_cache[key] = (now, df)
         return df
-    except Exception:
-        return None
+    except: return None
 
 def get_btc_daily():
     global _btc_daily_cache
@@ -594,8 +588,7 @@ def get_btc_daily():
     c = resolve_contract("BTC/USDT")
     if not c: return None
     d = fetch_candles(c, "1d", 500)
-    if d is not None:
-        _btc_daily_cache = {"ts": now, "df": d}
+    if d is not None: _btc_daily_cache = {"ts": now, "df": d}
     return d
 
 def get_ma_cross(df, ma, fast, slow):
@@ -618,8 +611,7 @@ def get_vespa_signals(df, params):
     try:
         htf = df.resample("1D").agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna()
         NVH = vespa_nv(htf, max(5, vlen // 2), max(3, vsm // 2)).reindex(df.index, method="ffill") if len(htf) > 20 else pd.Series(0.0, index=df.index)
-    except Exception:
-        NVH = pd.Series(0.0, index=df.index)
+    except: NVH = pd.Series(0.0, index=df.index)
     L = (NV > thr) & (HF > HS) & (II | IOI) & (df["close"] > VW) & (NVH > thr * 0.65)
     S = (NV < -thr) & (HF < HS) & OO & (df["close"] < VW) & (NVH < -thr * 0.65)
     sig = np.zeros(len(df), dtype=int)
@@ -690,15 +682,13 @@ def get_v17_entry_signal(df, params, btc_df):
             sub_sig[(sub_sig == 1) & (~btc_bull)] = 0
             if V17_SUPPRESS_SHORT_IN_BTC_BULL:
                 sub_sig[(sub_sig == -1) & btc_bull] = 0
-        except Exception:
-            pass
+        except: pass
     if params.get("require_weekly", True):
         try:
             w = df["close"].resample("W").last()
             wb = (w > w.rolling(20).mean()).reindex(df.index, method="ffill").fillna(True).values
             sub_sig[(sub_sig == 1) & (~wb)] = 0
-        except Exception:
-            pass
+        except: pass
     return sub_sig
 
 def get_v17_exit_reason(df, params, pos, since_idx, btc_df, atr_s):
@@ -706,10 +696,8 @@ def get_v17_exit_reason(df, params, pos, since_idx, btc_df, atr_s):
     if len(atr_s) > max(since_idx, 2) and atr_s.iloc[-1] > 0:
         px = float(df["close"].iloc[-1]); a = float(atr_s.iloc[-1])
         i0 = min(since_idx, len(df) - 3)
-        if pos > 0 and px < float(df["high"].iloc[i0:].max()) - 2.0 * a:
-            return "v17_atr_trail"
-        if pos < 0 and px > float(df["low"].iloc[i0:].min()) + 2.0 * a:
-            return "v17_atr_trail"
+        if pos > 0 and px < float(df["high"].iloc[i0:].max()) - 2.0 * a: return "v17_atr_trail"
+        if pos < 0 and px > float(df["low"].iloc[i0:].min()) + 2.0 * a: return "v17_atr_trail"
     if params.get("require_btc_regime", True) and btc_df is not None:
         try:
             sma200 = btc_df["close"].rolling(200).mean()
@@ -717,8 +705,7 @@ def get_v17_exit_reason(df, params, pos, since_idx, btc_df, atr_s):
             bull = (btc_df["close"] > sma200).reindex(df.index, method="ffill").fillna(False).values
             if pos > 0 and len(bear) >= N and bool(np.all(bear[-N:])): return "btc_regime_bearish"
             if pos < 0 and len(bull) >= N and bool(np.all(bull[-N:])): return "btc_regime_bullish"
-        except Exception:
-            pass
+        except: pass
     if params.get("require_weekly", True):
         try:
             w = df["close"].resample("W").last(); ws = w.rolling(20).mean()
@@ -726,8 +713,7 @@ def get_v17_exit_reason(df, params, pos, since_idx, btc_df, atr_s):
             bull = (w > ws).reindex(df.index, method="ffill").fillna(False).values
             if pos > 0 and len(bear) >= N and bool(np.all(bear[-N:])): return "weekly_bearish"
             if pos < 0 and len(bull) >= N and bool(np.all(bull[-N:])): return "weekly_bullish"
-        except Exception:
-            pass
+        except: pass
     return None
 
 def compute_filter_val(df, ftype, period):
@@ -761,12 +747,10 @@ def find_since_idx(df, entry_ts_ms):
         entry_dt = pd.to_datetime(int(entry_ts_ms), unit="ms", utc=True)
         idx = int(df.index.searchsorted(entry_dt, side="right")) - 1
         return int(max(0, min(idx, len(df) - 1)))
-    except Exception:
-        return max(0, len(df) - 1)
+    except: return max(0, len(df) - 1)
 
 def get_exit_fired_since(df, cfg, since_idx, pos):
-    if cfg.get("exit_strategy") in (None, "NONE", ""):
-        return False
+    if cfg.get("exit_strategy") in (None, "NONE", ""): return False
     raw = get_strategy_signals(df, cfg["exit_strategy"], cfg.get("exit_params", {}))
     if cfg.get("exit_filter_type") and cfg["exit_filter_type"] != "NONE":
         raw = apply_filter(raw, df["close"], compute_filter_val(df, cfg["exit_filter_type"], cfg.get("exit_filter_period", 0)), cfg["exit_filter_type"])
@@ -797,21 +781,14 @@ def get_strategy_group(tag):
         if g in tag: return g
     return "ORIGINAL"
 
-def exit_profile_for_group(group):
-    return EXIT_TREND if group in TREND_GROUPS else EXIT_MEAN
-
 # ============================================================
-# EXIT ENGINE v6
+# CONFIDENCE ENGINE
 # ============================================================
-def _tf(m, tf, d): return m.get(tf, d) if isinstance(m, dict) else d
 def _clamp(x, a, b): return float(max(a, min(b, x)))
+def _tf(m, tf, d): return m.get(tf, d) if isinstance(m, dict) else d
 def _R(entry, px, a, long):
     if a <= 0 or entry <= 0: return 0.0
     return (px - entry) / a if long else (entry - px) / a
-
-def _macd_h(c, f=12, s=26, g=9):
-    m = ema(c, f) - ema(c, s)
-    return m - m.ewm(span=g, adjust=False).mean()
 
 def _swings(arr, L=3, R=2, mode="low"):
     a = np.asarray(arr, float); out = []
@@ -821,36 +798,136 @@ def _swings(arr, L=3, R=2, mode="low"):
         if mode == "high" and a[i] >= w.max(): out.append(i)
     return out
 
-def _mfe_allow(mfe, curve):
-    al = curve[0][1]
-    for t, g in curve:
-        if mfe >= t: al = g
-    return al
+def _macd_h(c, f=12, s=26, g=9):
+    m = ema(c, f) - ema(c, s)
+    return m - m.ewm(span=g, adjust=False).mean()
 
-def detect_regime(df):
-    av = float(adx(df, 14).iloc[-1])
-    c = df["close"]
-    e1, e2, e3 = float(ema(c, 8).iloc[-1]), float(ema(c, 21).iloc[-1]), float(ema(c, 55).iloc[-1])
-    px = float(c.iloc[-1])
-    st = _clamp((av - 10) / 30, 0, 1)
-    if av >= 22 and e1 > e2 > e3 and px > e2: return "trend_up", st
-    if av >= 22 and e1 < e2 < e3 and px < e2: return "trend_down", st
-    if av <= 16: return "range", st
-    if px > e3 and e1 > e2: return "trend_up", st * 0.7
-    if px < e3 and e1 < e2: return "trend_down", st * 0.7
-    return "range", st * 0.5
+def calculate_exit_confidence(df, pos, entry, mfe, R, gb, since_idx, tf, group, atr_s, btc_df=None):
+    p = EXIT_TREND if group in TREND_GROUPS else EXIT_MEAN
+    long = pos > 0
+    close = df["close"]; high = df["high"]; low = df["low"]; vol = df["volume"]
+    px = float(close.iloc[-1])
+    a = float(atr_s.iloc[-1])
+    i0 = int(max(0, min(since_idx, len(df) - 1)))
 
-def exit_engine_v6(df, pos, entry, entry_ts_ms, since_idx, tf="1h", group="ORIGINAL",
-                   atr_s=None, scaled=None, be_set=False, mfe_state=0.0):
-    p = exit_profile_for_group(group)
+    score = 0.0
+    max_score = 0.0
+    details = []
+    veto_reason = None
+
+    body_last = abs(float(close.iloc[-1]) - float(df["open"].iloc[-1]))
+    vol_ma = float(vol.rolling(20).mean().iloc[-1]) if len(vol) > 20 else 1.0
+    vol_last = float(vol.iloc[-1]) if len(vol) > 0 else 1.0
+    is_choppy = (body_last < 0.25 * a) and (vol_last < 0.8 * vol_ma) and (R > 0)
+
+    # 1. Giveback (وزن 25)
+    gb_base = p["giveback_force_base"]
+    gb_min = gb_base * GB_TF_SCALE.get(tf, 1.0)
+    if mfe >= 1.35 and gb >= gb_min:
+        gb_score = min(25.0, 15.0 + (gb - gb_min) / max(gb_min, 0.1) * 15.0)
+        score += gb_score
+        details.append(f"gb:{gb_score:.0f}/25")
+    max_score += 25.0
+
+    # 2. Structure (وزن 25 + Veto)
+    struct_broken = False
+    if long:
+        sw = _swings(low.values[i0:], 3, 2, "low")
+        if len(sw) >= 2:
+            lvl = float(low.iloc[i0 + sw[-1]])
+            if px < lvl: struct_broken = True
+    else:
+        sw = _swings(high.values[i0:], 3, 2, "high")
+        if len(sw) >= 2:
+            lvl = float(high.iloc[i0 + sw[-1]])
+            if px > lvl: struct_broken = True
+
+    if struct_broken:
+        score += 25.0
+        details.append("struct:25/25")
+    else:
+        details.append("struct:0/25")
+        if mfe >= 1.35 and gb >= gb_min and not is_choppy:
+            veto_reason = "structure_intact_veto"
+    max_score += 25.0
+
+    # 3. Momentum (وزن 25)
+    mom_score = 0.0
+    rs = rsi(close, 14)
+    r0, r1 = float(rs.iloc[-1]), float(rs.iloc[-2])
+    h = _macd_h(close); h0, h1 = float(h.iloc[-1]), float(h.iloc[-2])
+    if long:
+        if r1 >= 65 and r0 < r1 - 3: mom_score += 10.0
+        if h1 > 0 and h0 < h1 * 0.7: mom_score += 10.0
+        if r0 < 45: mom_score += 5.0
+    else:
+        if r1 <= 35 and r0 > r1 + 3: mom_score += 10.0
+        if h1 < 0 and h0 > h1 * 0.7: mom_score += 10.0
+        if r0 > 55: mom_score += 5.0
+    score += mom_score; max_score += 25.0
+    if mom_score > 0: details.append(f"mom:{mom_score:.0f}/25")
+
+    # 4. EMA (وزن 20)
+    ema_score = 0.0
+    e8 = ema(close, 8); e21 = ema(close, 21)
+    if long:
+        if px < float(e21.iloc[-1]): ema_score += 10.0
+        if float(e8.iloc[-1]) < float(e21.iloc[-1]) and float(e8.iloc[-2]) >= float(e21.iloc[-2]): ema_score += 10.0
+    else:
+        if px > float(e21.iloc[-1]): ema_score += 10.0
+        if float(e8.iloc[-1]) > float(e21.iloc[-1]) and float(e8.iloc[-2]) <= float(e21.iloc[-2]): ema_score += 10.0
+    score += ema_score; max_score += 20.0
+    if ema_score > 0: details.append(f"ema:{ema_score:.0f}/20")
+
+    # 5. Volume (وزن 15)
+    vol_score = 0.0
+    if len(vol) > 30:
+        vr = vol_last / vol_ma if vol_ma > 0 else 1.0
+        o = float(df["open"].iloc[-1]); c = float(close.iloc[-1])
+        hi = float(high.iloc[-1]); lo = float(low.iloc[-1])
+        rng = max(hi - lo, 1e-12)
+        body = abs(c - o)
+        if long and vr >= 1.5 and c < o and body / rng >= 0.5: vol_score = 15.0
+        elif (not long) and vr >= 1.5 and c > o and body / rng >= 0.5: vol_score = 15.0
+    score += vol_score; max_score += 15.0
+    if vol_score > 0: details.append(f"vol:{vol_score:.0f}/15")
+
+    # 6. BTC Context (وزن 10)
+    btc_score = 0.0
+    if btc_df is not None and len(btc_df) > 50:
+        b_px = float(btc_df["close"].iloc[-1])
+        b_e20 = float(ema(btc_df["close"], 20).iloc[-1])
+        b_e50 = float(ema(btc_df["close"], 50).iloc[-1])
+        if long and b_px < b_e20 < b_e50: btc_score = 10.0
+        elif (not long) and b_px > b_e20 > b_e50: btc_score = 10.0
+    score += btc_score; max_score += 10.0
+    if btc_score > 0: details.append(f"btc:{btc_score:.0f}/10")
+
+    # 7. Time/Stagnation (وزن 5)
+    age = ((time.time() * 1000 - 0) / 3.6e6)  # placeholder, replaced below in caller
+    t_soft = p["age_soft_h"].get(tf, 28)
+    # (زمان واقعی در exit_engine پاس داده می‌شود؛ اینجا فقط سقف وزن)
+    max_score += 5.0
+
+    confidence = (score / max_score * 100.0) if max_score > 0 else 0.0
+    if veto_reason:
+        confidence = min(confidence, 55.0)
+        details.append(f"VETO({veto_reason})")
+
+    return confidence, details, veto_reason, is_choppy
+
+# ============================================================
+# EXIT ENGINE v6.5
+# ============================================================
+def exit_engine_v6_high_conf(df, pos, entry_px, entry_ts_ms, since_idx, tf="1h", group="ORIGINAL",
+                             atr_s=None, scaled=None, be_set=False, mfe_state=0.0, btc_df=None):
+    p = EXIT_TREND if group in TREND_GROUPS else EXIT_MEAN
     scaled = set(scaled or [])
-    if pos == 0 or df is None or len(df) < 50:
-        return None
+    if pos == 0 or df is None or len(df) < 50: return None
 
     long = pos > 0
     close, high, low = df["close"], df["high"], df["low"]
-    vol = df["volume"] if "volume" in df.columns else pd.Series(1.0, index=df.index)
-    px = float(close.iloc[-1]); entry = float(entry)
+    px = float(close.iloc[-1]); entry = float(entry_px)
     if atr_s is None: atr_s = atr(df, 14)
     a = float(atr_s.iloc[-1])
     if a <= 0 or entry <= 0: return None
@@ -863,159 +940,61 @@ def exit_engine_v6(df, pos, entry, entry_ts_ms, since_idx, tf="1h", group="ORIGI
     gb = max(0.0, mfe - R)
     age = ((time.time() * 1000 - entry_ts_ms) / 3.6e6) if entry_ts_ms else 0.0
 
+    conf, conf_details, veto, is_choppy = calculate_exit_confidence(
+        df, pos, entry, mfe, R, gb, since_idx, tf, group, atr_s, btc_df)
+
+    # اگر نویزی است، فقط SL را جابجا کن
+    if is_choppy and R > 0 and conf < p["conf_exit_full"]:
+        k = max(p["k_min"], p["tight_k"])
+        if long:
+            new_trail = peak - k * a
+            new_trail = max(new_trail, entry + p["be_buf_R"] * a)
+            if new_trail > entry and px > new_trail:
+                return {"action": "move_sl", "new_sl": float(new_trail), "tag": "chop_trail",
+                        "mfe": round(mfe, 4), "R": round(R, 4)}
+        else:
+            new_trail = trough + k * a
+            new_trail = min(new_trail, entry - p["be_buf_R"] * a)
+            if new_trail < entry and px < new_trail:
+                return {"action": "move_sl", "new_sl": float(new_trail), "tag": "chop_trail",
+                        "mfe": round(mfe, 4), "R": round(R, 4)}
+
+    # خروج کامل بر اساس اطمینان
+    if conf >= p["conf_exit_full"]:
+        return f"v6.5_exit_conf (conf={conf:.0f}% mfe={mfe:.2f} gb={gb:.2f} | {' '.join(conf_details)})"
+    elif conf >= p["conf_exit_partial"] and R >= 0.5:
+        return {"action": "scale", "portion": 0.50, "tag": "conf_partial",
+                "R": round(R, 3), "mfe": round(mfe, 3), "score": round(conf, 1)}
+
+    # Trail / BE / Scales
     protect = _tf(p["protect_R"], tf, 0.8)
-    age_soft = _tf(p["age_soft_h"], tf, 28)
     stag_age = _tf(p["stag_age_h"], tf, 6)
-
-    regime, rstr = detect_regime(df)
-    aligned = (long and regime == "trend_up") or ((not long) and regime == "trend_down")
-    counter = (long and regime == "trend_down") or ((not long) and regime == "trend_up")
-    is_range = regime == "range"
-
-    need = p["score_exit_trend"] if (aligned and rstr > 0.45) else (
-           p["score_exit_range"] if (is_range or counter) else p["score_exit"])
-    need = _clamp(need - 5 * len(scaled), 42, 80)
-
     apct = atr_percentile(atr_s, 100)
     vol_f = _clamp(0.85 + 0.35 * apct, 0.75, 1.35)
 
-    # HARD profit protection
-    if mfe >= 1.35 and gb >= p["giveback_force"]:
-        return f"v6_giveback_force (mfe={mfe:.2f} gb={gb:.2f})"
-
-    # strong stagnation
-    if age >= stag_age and mfe >= protect:
-        lb = min(p["vel_bars"], max(2, len(close) - i0 - 1))
-        if lb >= 3:
-            dR = R - _R(entry, float(close.iloc[-1 - lb]), a, long)
-            if abs(dR) <= p["stag_delta_R"] and R >= 0.35:
-                return f"v6_stagnation_dead (ΔR={dR:.2f} R={R:.2f} age={age:.1f}h)"
-
-    parts = {}
-    snap = 0.0
-    if mfe >= 1.05 and R <= 0.30:
-        lb = min(4, len(close) - 1)
-        chg = float(close.iloc[-1] - close.iloc[-1 - lb])
-        if (chg < 0) if long else (chg > 0):
-            snap = p["w_snap"] * (0.55 + 0.45 * min(1.0, abs(chg) / (a * 1.2)))
-    parts["snap"] = snap
-
-    mfe_sc = 0.0
-    if mfe >= protect:
-        allow = _mfe_allow(mfe, p["mfe_curve"])
-        if is_range: allow *= 0.78
-        if aligned: allow *= 1.10
-        if counter: allow *= 0.70
-        if gb > allow:
-            mfe_sc = p["w_mfe"] * _clamp(0.5 + 0.55 * ((gb - allow) / max(allow, 1e-6)), 0, 1.35)
-    parts["mfe"] = mfe_sc
-
-    trail_sc = 0.0
     k = p["k0"] * vol_f * np.exp(-p["giveback_decay"] * max(0.0, gb - 0.12))
-    if mfe >= p["tight_after_mfe"]:
-        k = min(k, p["tight_k"])
+    if mfe >= p["tight_after_mfe"]: k = min(k, p["tight_k"])
     if age > stag_age: k *= 0.88
-    if is_range: k *= 0.78
-    if aligned and rstr > 0.5 and mfe < p["tight_after_mfe"]:
-        k *= 1.12
     k = _clamp(k, p["k_min"], p["k_max"])
 
     if mfe >= protect or R >= protect:
         if long:
             trail = peak - k * a
-            if mfe >= p["be_R"]:
-                trail = max(trail, entry + p["be_buf_R"] * a)
+            if mfe >= p["be_R"]: trail = max(trail, entry + p["be_buf_R"] * a)
             dist = (trail - px) / a
         else:
             trail = trough + k * a
-            if mfe >= p["be_R"]:
-                trail = min(trail, entry - p["be_buf_R"] * a)
+            if mfe >= p["be_R"]: trail = min(trail, entry - p["be_buf_R"] * a)
             dist = (px - trail) / a
-        if dist > 0:
-            trail_sc = p["w_trail"] * _clamp(0.55 + dist / max(k, 0.5), 0, 1.4)
-        elif dist > -0.20:
-            trail_sc = p["w_trail"] * 0.25
-    parts["trail"] = trail_sc
 
-    st = 0.0
-    if R >= 0.28 or mfe >= 0.6:
-        if long:
-            sw = _swings(low.values[i0:], 3, 2, "low")
-            if len(sw) >= 2:
-                last = i0 + sw[-1]; lvl = float(low.iloc[last])
-                if len(df) - 1 - last <= 14 and px < lvl:
-                    st = p["w_struct"] * _clamp(0.4 + 0.5 * (lvl - px) / a, 0, 1.2)
-        else:
-            sw = _swings(high.values[i0:], 3, 2, "high")
-            if len(sw) >= 2:
-                last = i0 + sw[-1]; lvl = float(high.iloc[last])
-                if len(df) - 1 - last <= 14 and px > lvl:
-                    st = p["w_struct"] * _clamp(0.4 + 0.5 * (px - lvl) / a, 0, 1.2)
-    parts["struct"] = st
-
-    mom = 0.0
-    if R >= 0.25 or mfe >= 0.5:
-        hits = 0.0
-        rs = rsi(close, 14); r0, r1 = float(rs.iloc[-1]), float(rs.iloc[-2])
-        h = _macd_h(close); h0, h1 = float(h.iloc[-1]), float(h.iloc[-2])
-        e1, e2 = float(ema(close, 8).iloc[-1]), float(ema(close, 21).iloc[-1])
-        if long:
-            if r1 >= 66 and r0 < 61: hits += 1
-            if h1 > 0 and h0 < h1 * 0.5: hits += 1
-            if px < e1 < e2: hits += 1
-        else:
-            if r1 <= 34 and r0 > 39: hits += 1
-            if h1 < 0 and h0 > h1 * 0.5: hits += 1
-            if px > e1 > e2: hits += 1
-        boost = 1.25 if counter else (0.85 if aligned else 1.0)
-        mom = p["w_mom"] * _clamp(hits / 3.0, 0, 1.25) * boost
-    parts["mom"] = mom
-
-    stag = 0.0
-    if age >= stag_age * 0.7 and (R >= 0.35 or mfe >= protect):
-        lb = min(p["vel_bars"], max(2, len(close) - i0 - 1))
-        if lb >= 3:
-            dR = R - _R(entry, float(close.iloc[-1 - lb]), a, long)
-            if abs(dR) <= p["stag_delta_R"] * 1.4:
-                stag = p["w_stag"] * 0.55
-            elif dR < -0.2 and mfe >= 1.0:
-                stag = p["w_stag"] * _clamp(0.5 + (-dR) / 0.8, 0, 1.2)
-    parts["stag"] = stag
-
-    vsc = 0.0
-    if len(vol) > 30 and (R >= 0.3 or mfe >= 0.7):
-        vma = float(vol.rolling(20).mean().iloc[-1]); v0 = float(vol.iloc[-1])
-        if vma > 0:
-            vr = v0 / vma
-            body = abs(float(close.iloc[-1]) - float(df["open"].iloc[-1]))
-            rng = max(float(high.iloc[-1]) - float(low.iloc[-1]), 1e-12)
-            if vr >= 1.7 and body / rng < 0.35 and mfe >= protect:
-                vsc = p["w_vol"] * 0.9
-            elif vr <= 0.55 and is_range and age >= stag_age:
-                vsc = p["w_vol"] * 0.55
-    parts["vol"] = vsc
-
-    tsc = 0.0
-    if age >= age_soft:
-        tsc = p["w_time"] * (1.3 if R < p["min_R_soft"] else _clamp(age / age_soft - 1, 0, 1) * 0.7)
-    parts["time"] = tsc
-
-    score = float(sum(parts.values()))
-    detail = f"score={score:.1f}/{need:.0f} {regime} R={R:.2f} mfe={mfe:.2f} gb={gb:.2f} k={k:.2f} grp={group}"
-
-    if score >= need:
-        return f"v6_exit [{detail}]"
-    if parts.get("snap", 0) >= p["w_snap"] * 0.88 and mfe >= 1.15:
-        return f"v6_snap [{detail}]"
-
+    # Scales استاندارد R-based
     for lvl in p["scales"]:
-        if lvl["tag"] in scaled:
-            continue
+        if lvl["tag"] in scaled: continue
         if R >= float(lvl["R"]):
-            if group in TREND_GROUPS and aligned and rstr > 0.55 and lvl["tag"] == "s1" and R < float(lvl["R"]) + 0.15:
+            if group in TREND_GROUPS and R < float(lvl["R"]) + 0.15 and conf < 50:
                 continue
             return {"action": "scale", "portion": float(lvl["portion"]), "tag": lvl["tag"],
-                    "R": round(R, 3), "mfe": round(mfe, 3), "score": round(score, 1)}
+                    "R": round(R, 3), "mfe": round(mfe, 3), "score": round(conf, 1)}
 
     if (not be_set) and R >= p["be_R"]:
         new_sl = entry + p["be_buf_R"] * a if long else entry - p["be_buf_R"] * a
@@ -1023,7 +1002,7 @@ def exit_engine_v6(df, pos, entry, entry_ts_ms, since_idx, tf="1h", group="ORIGI
             return {"action": "move_sl", "new_sl": float(new_sl), "tag": "breakeven",
                     "R": round(R, 3), "mfe": round(mfe, 3)}
 
-    return {"action": "hold", "mfe": round(mfe, 4), "R": round(R, 4), "score": round(score, 1)}
+    return {"action": "hold", "mfe": round(mfe, 4), "R": round(R, 4), "score": round(conf, 1)}
 
 # ============================================================
 # EXCHANGE HELPERS
@@ -1037,8 +1016,7 @@ def list_positions_cached(force=False):
         data = list(futures_api.list_positions("usdt"))
         _positions_cache = {"ts": now, "data": data}
         return data
-    except Exception:
-        return _positions_cache["data"] or []
+    except: return _positions_cache["data"] or []
 
 def get_position_info(contract):
     for p in list_positions_cached():
@@ -1056,8 +1034,7 @@ def margin_of_position(p):
         if sz == 0: return 0.0
         specs = get_contract_specs(p.contract)
         return (sz * specs["quanto_multiplier"] * float(p.mark_price)) / LEVERAGE
-    except Exception:
-        return 0.0
+    except: return 0.0
 
 def estimate_open_margin():
     return sum(margin_of_position(p) for p in list_positions_cached() if int(p.size) != 0)
@@ -1070,7 +1047,7 @@ def estimate_symbol_margin(contract):
 
 def set_leverage(contract, lev):
     try: futures_api.update_position_leverage("usdt", contract, str(lev))
-    except Exception: pass
+    except: pass
 
 def place_market_order(contract, size):
     last_err = None
@@ -1116,7 +1093,7 @@ def cancel_price_orders(contract):
             init = getattr(o, "initial", None)
             if getattr(init, "contract", None) == contract:
                 try: futures_api.cancel_price_triggered_order("usdt", o.id)
-                except Exception: pass
+                except: pass
     except Exception as e:
         print(f"  ⚠️ cancel: {e}")
 
@@ -1159,18 +1136,16 @@ def wait_position(contract, tries=8, delay=0.25):
     return get_position_info(contract)
 
 # ============================================================
-# STATS / RECORDING
+# STATS
 # ============================================================
 def record_trade(strategy, symbol, side, entry, exit_px, pnl, reason,
                  sl_price=0.0, tp_price=0.0, size=0, entry_ts=0,
                  contract="", strat_tag=""):
     stats = load_json(STRATEGY_STATS_FILE) or {}
     if strategy not in stats:
-        stats[strategy] = {
-            "trades": 0, "wins": 0, "losses": 0, "pnl": 0.0,
-            "gross_win": 0.0, "gross_loss": 0.0,
-            "best": 0.0, "worst": 0.0, "history": [],
-        }
+        stats[strategy] = {"trades": 0, "wins": 0, "losses": 0, "pnl": 0.0,
+                           "gross_win": 0.0, "gross_loss": 0.0,
+                           "best": 0.0, "worst": 0.0, "history": []}
     s = stats[strategy]
     s["trades"] = s.get("trades", 0) + 1
     s["pnl"]    = s.get("pnl", 0.0) + pnl
@@ -1216,159 +1191,106 @@ def check_closed_positions():
                 pnl     = float(closes[0].pnl)
                 exit_px = float(getattr(closes[0], "fill_price", 0) or 0)
                 csz     = getattr(closes[0], "size", None)
-                if csz is not None:
-                    side = "LONG" if int(csz) > 0 else "SHORT"
-        except Exception:
-            pass
-
+                if csz is not None: side = "LONG" if int(csz) > 0 else "SHORT"
+        except: pass
         key, entry_ts, entry, *_ = parse_state(val)
         parts = key.split("|")
         strat_tag = parts[2] if len(parts) > 2 else ""
         group     = get_strategy_group(strat_tag)
         symbol    = parts[0] if parts else contract
-
         meta = get_position_meta(contract) or {}
-        record_trade(
-            group, symbol, side, entry, exit_px, pnl, "SL_TP_auto",
-            sl_price=meta.get("sl", 0.0),
-            tp_price=meta.get("tp", 0.0),
-            size=meta.get("size", 0),
-            entry_ts=entry_ts,
-            contract=contract,
-            strat_tag=meta.get("strat_tag", strat_tag),
-        )
+        record_trade(group, symbol, side, entry, exit_px, pnl, "SL_TP_auto",
+                     sl_price=meta.get("sl", 0.0), tp_price=meta.get("tp", 0.0),
+                     size=meta.get("size", 0), entry_ts=entry_ts,
+                     contract=contract, strat_tag=meta.get("strat_tag", strat_tag))
         clear_position_meta(contract)
         rm.append(contract)
-
     for c in rm: del state[c]
     if rm: save_json(STATE_FILE, state)
 
 def send_positions_report():
-    try:
-        positions = list_positions_cached(force=True)
-    except Exception:
-        return
+    try: positions = list_positions_cached(force=True)
+    except: return
     active = [p for p in positions if int(p.size) != 0]
     if not active:
-        send_telegram("📭 <b>No open positions</b>")
-        return
-
+        send_telegram("📭 <b>No open positions</b>"); return
     meta_all = load_json(POSITION_META_FILE) or {}
     state    = load_json(STATE_FILE) or {}
     now_ms   = int(time.time() * 1000)
     total_pnl = 0.0
-
     def sort_key(p):
         m = meta_all.get(p.contract, {})
         return (m.get("group", "ZZZ"), p.contract)
-
     lines = [f"📊 <b>Open Positions ({len(active)})</b>"]
-
     for p in sorted(active, key=sort_key):
-        sz    = int(p.size)
-        side  = "LONG" if sz > 0 else "SHORT"
-        entry = float(p.entry_price)
-        mark  = float(p.mark_price)
-        pnl   = float(p.unrealised_pnl)
-        total_pnl += pnl
-
+        sz = int(p.size); side = "LONG" if sz > 0 else "SHORT"
+        entry = float(p.entry_price); mark = float(p.mark_price)
+        pnl = float(p.unrealised_pnl); total_pnl += pnl
         meta = meta_all.get(p.contract, {})
         if not meta and p.contract in state:
             key, entry_ts_s, eprice_s, ssize, *_ = parse_state(state[p.contract])
             parts = key.split("|")
-            meta = {
-                "strat_tag": parts[2] if len(parts) > 2 else "?",
-                "group":     get_strategy_group(parts[2]) if len(parts) > 2 else "?",
-                "symbol":    parts[0] if parts else p.contract,
-                "tf":        parts[1] if len(parts) > 1 else "?",
-                "opened_ts": entry_ts_s,
-                "entry_price": eprice_s,
-            }
-
-        tag   = meta.get("strat_tag", "?")
-        grp   = meta.get("group", "?")
-        sl    = float(meta.get("sl", 0.0) or 0.0)
-        tp    = float(meta.get("tp", 0.0) or 0.0)
+            meta = {"strat_tag": parts[2] if len(parts) > 2 else "?",
+                    "group": get_strategy_group(parts[2]) if len(parts) > 2 else "?",
+                    "symbol": parts[0] if parts else p.contract,
+                    "tf": parts[1] if len(parts) > 1 else "?",
+                    "opened_ts": entry_ts_s, "entry_price": eprice_s}
+        tag = meta.get("strat_tag", "?"); grp = meta.get("group", "?")
+        sl = float(meta.get("sl", 0.0) or 0.0); tp = float(meta.get("tp", 0.0) or 0.0)
         opened = int(meta.get("opened_ts", 0) or 0)
         if not opened and getattr(p, "open_time", None):
-            ot = int(p.open_time)
-            opened = ot * 1000 if ot < 1e12 else ot
-
+            ot = int(p.open_time); opened = ot * 1000 if ot < 1e12 else ot
         age_h = (now_ms - opened) / 3_600_000.0 if opened else 0.0
-
         r_mult = 0.0
         if sl > 0 and entry > 0:
             sl_dist = abs(entry - sl)
             if sl_dist > 0:
                 r_mult = ((mark - entry) / sl_dist) if side == "LONG" else ((entry - mark) / sl_dist)
-
         pct = ((mark - entry) / entry * 100) if side == "LONG" else ((entry - mark) / entry * 100)
         sl_str = f"{sl:.6f}" if sl > 0 else "N/A"
         tp_str = f"{tp:.6f}" if tp > 0 else "N/A (dynamic)"
-
         lines.append(
             f"\n{'🟢' if side=='LONG' else '🔴'} <b>{tg_esc(p.contract)}</b> {side}\n"
             f"  🏷 <code>{tg_esc(tag)}</code> [{grp}] {meta.get('tf','?')}\n"
             f"  📦 {abs(sz)} | ⏱ {age_h:.1f}h | R={r_mult:+.2f}\n"
             f"  Entry: {entry:.6f} | Mark: {mark:.6f}\n"
             f"  🛡 SL: {sl_str} | 🎯 TP: {tp_str}\n"
-            f"  PnL: {'✅' if pnl>=0 else '❌'} {pnl:+.4f} ({pct:+.2f}%)"
-        )
-
+            f"  PnL: {'✅' if pnl>=0 else '❌'} {pnl:+.4f} ({pct:+.2f}%)")
     lines.append(f"\n💰 <b>Total unrealized: {total_pnl:+.4f} USDT</b>")
     send_telegram("\n".join(lines))
 
 def send_strategy_stats():
     stats = load_json(STRATEGY_STATS_FILE) or {}
     if not stats:
-        send_telegram("📊 <b>No closed trades yet</b>")
-        return
-
+        send_telegram("📊 <b>No closed trades yet</b>"); return
     lines = ["📊 <b>Per-Strategy Performance</b>"]
-    g_trades = g_wins = g_losses = 0
-    g_pnl = 0.0
-    g_gwin = 0.0
-    g_gloss = 0.0
-
+    g_trades = g_wins = g_losses = 0; g_pnl = 0.0; g_gwin = 0.0; g_gloss = 0.0
     for strat in STRATEGY_GROUPS:
         s = stats.get(strat)
-        if not s or s.get("trades", 0) == 0:
-            continue
-
-        trades = s["trades"]
-        wins   = s.get("wins", 0)
-        losses = s.get("losses", 0)
-        pnl    = s.get("pnl", 0.0)
-        wr     = wins / trades * 100 if trades else 0
-
-        gross_win  = s.get("gross_win", 0.0)
-        gross_loss = s.get("gross_loss", 0.0)
-        avg_win  = gross_win / wins if wins else 0.0
+        if not s or s.get("trades", 0) == 0: continue
+        trades = s["trades"]; wins = s.get("wins", 0); losses = s.get("losses", 0)
+        pnl = s.get("pnl", 0.0); wr = wins / trades * 100 if trades else 0
+        gross_win = s.get("gross_win", 0.0); gross_loss = s.get("gross_loss", 0.0)
+        avg_win = gross_win / wins if wins else 0.0
         avg_loss = gross_loss / losses if losses else 0.0
         pf = abs(gross_win / gross_loss) if gross_loss != 0 else float("inf")
         pf_str = f"{pf:.2f}" if pf != float("inf") else "∞"
-        best   = s.get("best", 0.0)
-        worst  = s.get("worst", 0.0)
-
+        best = s.get("best", 0.0); worst = s.get("worst", 0.0)
         reason_counts = {}
         for h in s.get("history", []):
             r = str(h.get("reason", "?")).split("(")[0].split(" ")[0][:22]
             reason_counts[r] = reason_counts.get(r, 0) + 1
         top = sorted(reason_counts.items(), key=lambda x: -x[1])[:4]
         reasons_str = " | ".join(f"{r}:{c}" for r, c in top) if top else "—"
-
         lines.append(
             f"\n<b>{strat}</b>\n"
             f"  Trades: {trades} | ✅ {wins} | ❌ {losses} | WR: {wr:.1f}%\n"
             f"  💰 PnL: {pnl:+.4f} USDT\n"
             f"  Avg win: {avg_win:+.4f} | Avg loss: {avg_loss:+.4f}\n"
             f"  Best: {best:+.4f} | Worst: {worst:+.4f} | PF: {pf_str}\n"
-            f"  Exits: {reasons_str}"
-        )
-
+            f"  Exits: {reasons_str}")
         g_trades += trades; g_wins += wins; g_losses += losses
         g_pnl += pnl; g_gwin += gross_win; g_gloss += gross_loss
-
     if g_trades > 0:
         g_wr = g_wins / g_trades * 100
         g_pf = abs(g_gwin / g_gloss) if g_gloss != 0 else float("inf")
@@ -1378,9 +1300,7 @@ def send_strategy_stats():
             f"<b>GRAND TOTAL</b>\n"
             f"  Trades: {g_trades} | ✅ {g_wins} | ❌ {g_losses}\n"
             f"  WR: {g_wr:.1f}% | PnL: {g_pnl:+.4f} USDT\n"
-            f"  PF: {g_pf_str}"
-        )
-
+            f"  PF: {g_pf_str}")
     lines.append("\n🧪 <i>TESTNET</i>")
     send_telegram("\n".join(lines))
 
@@ -1435,7 +1355,7 @@ def process_config(cfg):
                                   cfg.get("entry_filter_type", "NONE"), cfg.get("entry_filter_period", 0))
         if sig == 0: return
 
-        if TREND_ENTRY_EMA_FILTER and group in TREND_GROUPS:
+        if TREND_ENTRY_EMA_FILTER and group in TREND_GROUPS and group != "V17":
             e200 = float(ema(df["close"], 200).iloc[-1])
             px = float(df["close"].iloc[-1])
             if sig == 1 and px < e200: return
@@ -1507,7 +1427,7 @@ def process_config(cfg):
             f"{'📈' if sig==1 else '📉'} <b>{side}</b> {tg_esc(symbol)} {tf}\n"
             f"🏷 {tg_esc(tag)}\n💰 {fill:.6f} | size {size}\n"
             f"🛡 SL: {sl_price:.6f}\n"
-            f"{'🎯 TP: ' + f'{tp_price:.6f}' if use_tp else '🎯 TP: dynamic'}\n🧪 v6")
+            f"{'🎯 TP: ' + f'{tp_price:.6f}' if use_tp else '🎯 TP: dynamic'}\n🧪 v6.5")
         return
 
     # EXIT
@@ -1524,8 +1444,12 @@ def process_config(cfg):
     atr_s = atr(df, 14)
     reason = None
 
-    dyn = exit_engine_v6(df, cur, entry_px, entry_ts, since, tf, group, atr_s,
-                         scaled_set(sc_str), be, mfe)
+    btc_df_for_exit = get_btc_daily() if symbol != "BTC/USDT" else None
+
+    dyn = exit_engine_v6_high_conf(
+        df, cur, entry_px, entry_ts, since, tf, group, atr_s,
+        scaled_set(sc_str), be, mfe, btc_df=btc_df_for_exit)
+
     new_mfe = mfe
     if isinstance(dyn, dict) and dyn.get("mfe") is not None:
         new_mfe = max(mfe, float(dyn["mfe"]))
@@ -1546,7 +1470,7 @@ def process_config(cfg):
                 state[contract] = encode_state(key, entry_ts, eprice, max(0, abs(cur)-csz),
                                                new_mfe, scaled_join(sc), be)
                 save_json(STATE_FILE, state)
-                send_telegram(f"✂️ <b>{tg_esc(dyn['tag'])}</b> {tg_esc(symbol)} R={dyn.get('R')} mfe={dyn.get('mfe')}\n🧪")
+                send_telegram(f"✂️ <b>{tg_esc(dyn['tag'])}</b> {tg_esc(symbol)} R={dyn.get('R')} mfe={dyn.get('mfe')} score={dyn.get('score')}\n🧪 v6.5")
             return
         if dyn.get("action") == "move_sl":
             cancel_price_orders(contract)
@@ -1556,12 +1480,11 @@ def process_config(cfg):
             state[contract] = encode_state(key, entry_ts, eprice, ssize,
                                            max(new_mfe, float(dyn.get("mfe") or 0)), sc_str, True)
             save_json(STATE_FILE, state)
-            # update meta SL to breakeven
             meta_up = get_position_meta(contract) or {}
             if meta_up:
                 meta_up["sl"] = float(dyn["new_sl"])
                 save_position_meta(contract, meta_up)
-            print(f"  🔒 BE {contract} @ {dyn['new_sl']:.6f}")
+            print(f"  🔒 {dyn.get('tag','SL')} {contract} @ {dyn['new_sl']:.6f}")
         if dyn.get("action") == "hold" and abs(new_mfe - mfe) > 1e-6:
             state[contract] = encode_state(key, entry_ts, eprice, ssize, new_mfe, sc_str, be)
             save_json(STATE_FILE, state)
@@ -1587,7 +1510,7 @@ def process_config(cfg):
             if closes:
                 pnl = float(closes[0].pnl)
                 mark = float(getattr(closes[0], "fill_price", mark) or mark)
-        except Exception: pass
+        except: pass
         if contract in state:
             del state[contract]; save_json(STATE_FILE, state)
         cooldown[contract] = time.time(); save_json(COOLDOWN_FILE, cooldown)
@@ -1595,18 +1518,14 @@ def process_config(cfg):
         meta = get_position_meta(contract) or {}
         record_trade(
             group, symbol, side, entry_px, mark, pnl, reason,
-            sl_price=meta.get("sl", 0.0),
-            tp_price=meta.get("tp", 0.0),
-            size=meta.get("size", abs(cur)),
-            entry_ts=entry_ts,
-            contract=contract,
-            strat_tag=meta.get("strat_tag", tag),
-        )
+            sl_price=meta.get("sl", 0.0), tp_price=meta.get("tp", 0.0),
+            size=meta.get("size", abs(cur)), entry_ts=entry_ts,
+            contract=contract, strat_tag=meta.get("strat_tag", tag))
         clear_position_meta(contract)
 
         send_telegram(
-            f"🚪 <b>CLOSED</b> {side} {tg_esc(symbol)}\n{tg_esc(str(reason)[:160])}\n"
-            f"{age:.1f}h | {pnl:+.4f} USDT\n🧪 v6")
+            f"🚪 <b>CLOSED</b> {side} {tg_esc(symbol)}\n{tg_esc(str(reason)[:220])}\n"
+            f"{age:.1f}h | {pnl:+.4f} USDT\n🧪 v6.5")
 
 def update_account_info():
     global _account_ok
@@ -1627,7 +1546,7 @@ def update_account_info():
 
 def main():
     print("=" * 60)
-    print(f"🚀 {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC | v6 PROFIT-LOCK + Full Stats")
+    print(f"🚀 {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC | v6.5 HIGH-CONFIDENCE")
     print("=" * 60)
     if not API_KEY or not API_SECRET:
         sys.exit(1)
@@ -1649,7 +1568,6 @@ def main():
         try: process_config(cfg)
         except Exception as e: print(f"  ❌ {e}")
 
-    # Reports
     send_positions_report()
     send_strategy_stats()
     print("✅ done")
