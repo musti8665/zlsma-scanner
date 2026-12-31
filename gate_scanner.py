@@ -48,7 +48,7 @@ STRATEGY_STATS_FILE="strategy_stats.json"; POSITION_META_FILE="position_meta.jso
 MAX_HOLDING_HOURS={"15m":24,"30m":48,"1h":60,"4h":144,"1d":336}
 V17_MAX_HOLDING_HOURS=720
 TF_SECONDS={"15m":900,"30m":1800,"1h":3600,"4h":14400,"1d":86400}
-STRATEGY_GROUPS=["ORIGINAL","VESPA","FILTER","PORTFOLIO","V17","P3"]  # ← P3 اضافه شد
+STRATEGY_GROUPS=["ORIGINAL","VESPA","FILTER","PORTFOLIO","V17","P3"]
 TREND_GROUPS={"ORIGINAL","VESPA","V17"}
 MEAN_GROUPS={"FILTER","PORTFOLIO"}
 
@@ -689,7 +689,7 @@ def encode_state(my_key,entry_ts,entry_price,size,mfe_R=0.0,scaled="",be_set=Fal
 def scaled_set(s): return set(x for x in str(s).split("+") if x)
 def scaled_join(ss): return "+".join(sorted(ss))
 def get_strategy_group(tag):
-    for g in ("VESPA","FILTER","PORTFOLIO","V17","P3"):  # ← P3 اضافه شد
+    for g in ("VESPA","FILTER","PORTFOLIO","V17","P3"):
         if g in tag: return g
     return "ORIGINAL"
 
@@ -1226,10 +1226,15 @@ def get_p3_btc_daily():
     return df
 
 def get_p3_account():
+    """FIXED: use list_futures_accounts instead of get_futures_account"""
     try:
-        acc=futures_api.get_futures_account("usdt")
-        return float(acc.available),float(getattr(acc,"total",acc.available))
-    except: return 0.0,0.0
+        accs=futures_api.list_futures_accounts("usdt")
+        acc=accs[0] if isinstance(accs,list) and accs else accs
+        avail=float(getattr(acc,"available",0) or 0)
+        total=float(getattr(acc,"total",avail) or avail)
+        return avail,total
+    except Exception as e:
+        print(f"  ⚠️ P3 account: {e}"); return 0.0,0.0
 
 def compute_p3_score(df,sig,i,contract,tf,htf_df=None,btc_df=None):
     if i<1 or df is None: return 0
@@ -1429,7 +1434,6 @@ def process_config(cfg):
     contract=resolve_contract(symbol)
     if not contract:
         print(f"  ⚠️ no contract {symbol}"); return
-    # ⬇️ P3 OWNERSHIP GUARD
     if is_position_owned_by_p3(contract):
         return
     df=fetch_candles(contract,tf,400)
@@ -1451,7 +1455,6 @@ def process_config(cfg):
     else:
         tag=f"{strat}_{cfg.get('entry_filter_type','NONE')}"
 
-    # IN POSITION → manage exits
     if cur!=0:
         if contract not in state:
             key=f"{symbol}|{tf}|{tag}"
@@ -1464,7 +1467,6 @@ def process_config(cfg):
         group=get_strategy_group(tag)
         btc_df=get_btc_daily() if group=="V17" else None
 
-        # Signal exit (v6.6 FIX)
         if get_exit_fired_since(df,cfg,since_idx,cur):
             a_now=float(atr_s.iloc[-1])
             R_est=abs(float(df["close"].iloc[-1])-entry_px)/a_now if a_now>0 else 0
@@ -1511,7 +1513,6 @@ def process_config(cfg):
                 save_json(STATE_FILE,state)
         return
 
-    # NO POSITION → check entry
     if contract in cooldown:
         if time.time()-cooldown[contract]<COOLDOWN_HOURS*3600:
             return
@@ -1530,10 +1531,14 @@ def process_config(cfg):
         c_now=float(df["close"].iloc[-1])
         if (sig==1 and c_now<e50) or (sig==-1 and c_now>e50): return
 
+    # FIXED: use list_futures_accounts
     try:
-        acc=futures_api.get_futures_account("usdt")
-        available=float(acc.available); total=float(getattr(acc,"total",available))
-    except: return
+        accs=futures_api.list_futures_accounts("usdt")
+        acc=accs[0] if isinstance(accs,list) and accs else accs
+        available=float(getattr(acc,"available",0) or 0)
+        total=float(getattr(acc,"total",available) or available)
+    except Exception as e:
+        print(f"  ⚠️ account: {e}"); return
     if available<=0: return
 
     total_margin=estimate_open_margin()
@@ -1584,10 +1589,12 @@ def process_config(cfg):
 def main():
     global _account_ok
     print(f"\n{'='*72}\n  v6.6.1 + P3_safe8 — GATE TESTNET\n{'='*72}")
+    # FIXED: use list_futures_accounts
     try:
-        acc=futures_api.get_futures_account("usdt")
+        accs=futures_api.list_futures_accounts("usdt")
+        acc=accs[0] if isinstance(accs,list) and accs else accs
         _account_ok=True
-        print(f"✅ account available={acc.available} total={acc.total}")
+        print(f"✅ account available={getattr(acc,'available',0)} total={getattr(acc,'total',0)}")
     except Exception as e:
         print(f"❌ account check failed: {e}"); return
     if _account_ok:
@@ -1598,13 +1605,14 @@ def main():
 
     while True:
         try:
-            # Daily kill-switch
             now=time.time()
             if now-last_daily_check>300:
                 last_daily_check=now
+                # FIXED: use list_futures_accounts
                 try:
-                    acc=futures_api.get_futures_account("usdt")
-                    total=float(getattr(acc,"total",0))
+                    accs=futures_api.list_futures_accounts("usdt")
+                    acc=accs[0] if isinstance(accs,list) and accs else accs
+                    total=float(getattr(acc,"total",0) or 0)
                     if last_daily_cap is None: last_daily_cap=total
                     if last_daily_cap>0:
                         dl=(last_daily_cap-total)/last_daily_cap
@@ -1615,25 +1623,22 @@ def main():
                                 if int(p.size)!=0: close_position_market(p.contract)
                             time.sleep(86400)
                             last_daily_cap=total
-                except: pass
+                except Exception as e:
+                    print(f"  ⚠️ daily check: {e}")
 
-            # Run all strategies
             for cfg in BEST_CONFIGS:
                 try: process_config(cfg)
                 except Exception as e:
                     print(f"  ❌ cfg {cfg.get('symbol','?')}: {e}")
 
-            # Run P3
             try: process_p3_strategy()
             except Exception as e:
                 print(f"  ❌ P3: {e}")
 
-            # Check closed positions
             try: check_closed_positions()
             except Exception as e:
                 print(f"  ❌ check_closed: {e}")
 
-            # Reports
             if now-last_report>300:
                 try: send_positions_report()
                 except Exception as e: print(f"  ❌ report: {e}")
