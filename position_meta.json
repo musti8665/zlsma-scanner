@@ -42,5 +42,16 @@
     "sl": 0.04695459413913645,
     "tp": 0.05165621758259066,
     "size": 251
+  },
+  "BCH_USDT": {
+    "strat_tag": "QQE_VWMA",
+    "group": "ORIGINAL",
+    "symbol": "BCH/USDT",
+    "tf": "1h",
+    "opened_ts": 1798729279275,
+    "entry_price": 187.23,
+    "sl": 192.9210624677031,
+    "tp": 170.15681259689063,
+    "size": 47
   }
 }
