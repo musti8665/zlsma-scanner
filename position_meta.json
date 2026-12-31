@@ -64,5 +64,16 @@
     "sl": 62.03697546022643,
     "tp": 53.049073619320694,
     "size": 1
+  },
+  "ADA_USDT": {
+    "strat_tag": "Supertrend_VWMA",
+    "group": "ORIGINAL",
+    "symbol": "ADA/USDT",
+    "tf": "1h",
+    "opened_ts": 1798736460598,
+    "entry_price": 0.1243,
+    "sl": 0.12852583786632374,
+    "tp": 0.11162248640102874,
+    "size": 57
   }
 }
