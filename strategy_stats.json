@@ -1,1 +1,83 @@
-{}
+{
+  "ORIGINAL": {
+    "trades": 1,
+    "wins": 0,
+    "losses": 1,
+    "pnl": -0.642658338,
+    "gross_win": 0.0,
+    "gross_loss": -0.642658338,
+    "best": 0.0,
+    "worst": -0.642658338,
+    "history": [
+      {
+        "symbol": "SOL/USDT",
+        "side": "?",
+        "entry": 60.2,
+        "exit": 0.0,
+        "pnl": -0.642658338,
+        "reason": "SL_TP_auto",
+        "time": "2026-12-31T04:48:50.296233+00:00",
+        "sl": 0.0,
+        "tp": 0.0,
+        "size": 0,
+        "entry_ts": 1798516864000,
+        "contract": "SOL_USDT",
+        "tag": "Supertrend+VWMA"
+      }
+    ]
+  },
+  "FILTER": {
+    "trades": 1,
+    "wins": 1,
+    "losses": 0,
+    "pnl": 0.85022150098,
+    "gross_win": 0.85022150098,
+    "gross_loss": 0.0,
+    "best": 0.85022150098,
+    "worst": 0.0,
+    "history": [
+      {
+        "symbol": "ETH/USDT",
+        "side": "?",
+        "entry": 1580.5,
+        "exit": 0.0,
+        "pnl": 0.85022150098,
+        "reason": "SL_TP_auto",
+        "time": "2026-12-31T04:48:50.438202+00:00",
+        "sl": 0.0,
+        "tp": 0.0,
+        "size": 0,
+        "entry_ts": 1798516870000,
+        "contract": "ETH_USDT",
+        "tag": "FILTER_ATR_ST_VVVVS"
+      }
+    ]
+  },
+  "PORTFOLIO": {
+    "trades": 1,
+    "wins": 1,
+    "losses": 0,
+    "pnl": 0.7374729704,
+    "gross_win": 0.7374729704,
+    "gross_loss": 0.0,
+    "best": 0.7374729704,
+    "worst": 0.0,
+    "history": [
+      {
+        "symbol": "HBAR/USDT",
+        "side": "?",
+        "entry": 0.0454,
+        "exit": 0.0,
+        "pnl": 0.7374729704,
+        "reason": "SL_TP_auto",
+        "time": "2026-12-31T04:48:50.580938+00:00",
+        "sl": 0.0,
+        "tp": 0.0,
+        "size": 0,
+        "entry_ts": 1798545665000,
+        "contract": "HBAR_USDT",
+        "tag": "PORTFOLIO_qqe_macd_kijun"
+      }
+    ]
+  }
+}

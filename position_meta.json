@@ -1,1 +1,24 @@
-{}
+{
+  "GT_USDT": {
+    "strat_tag": "V17_Donchian",
+    "group": "V17",
+    "symbol": "GT/USDT",
+    "tf": "1d",
+    "opened_ts": 1798692527685,
+    "entry_price": 6.334,
+    "sl": 7.098932986638548,
+    "tp": 1.2344467557430097,
+    "size": 41
+  },
+  "BTC_USDT": {
+    "strat_tag": "V17_Donchian",
+    "group": "V17",
+    "symbol": "BTC/USDT",
+    "tf": "1d",
+    "opened_ts": 1798692529027,
+    "entry_price": 51265.0,
+    "sl": 62064.528363749116,
+    "tp": -20731.855758327423,
+    "size": 2
+  }
+}
