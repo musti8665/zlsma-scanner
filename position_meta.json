@@ -53,5 +53,16 @@
     "sl": 192.9210624677031,
     "tp": 170.15681259689063,
     "size": 47
+  },
+  "SOL_USDT": {
+    "strat_tag": "Supertrend_VWMA",
+    "group": "ORIGINAL",
+    "symbol": "SOL/USDT",
+    "tf": "1h",
+    "opened_ts": 1798732810729,
+    "entry_price": 59.79,
+    "sl": 62.03697546022643,
+    "tp": 53.049073619320694,
+    "size": 1
   }
 }
