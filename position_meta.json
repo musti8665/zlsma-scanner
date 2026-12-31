@@ -20,5 +20,16 @@
     "sl": 62064.528363749116,
     "tp": -20731.855758327423,
     "size": 2
+  },
+  "HBAR_USDT": {
+    "strat_tag": "PORTFOLIO_qqe_macd_kijun",
+    "group": "PORTFOLIO",
+    "symbol": "HBAR/USDT",
+    "tf": "4h",
+    "opened_ts": 1798718437462,
+    "entry_price": 0.04511,
+    "sl": 0.04765719640359832,
+    "tp": 0.040015607192803344,
+    "size": 120
   }
 }
