@@ -31,5 +31,16 @@
     "sl": 0.04765719640359832,
     "tp": 0.040015607192803344,
     "size": 120
+  },
+  "DOGE_USDT": {
+    "strat_tag": "TMA_CROSS_VWMA",
+    "group": "ORIGINAL",
+    "symbol": "DOGE/USDT",
+    "tf": "1h",
+    "opened_ts": 1798722053732,
+    "entry_price": 0.04813,
+    "sl": 0.04695459413913645,
+    "tp": 0.05165621758259066,
+    "size": 251
   }
 }
