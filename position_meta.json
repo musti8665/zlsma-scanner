@@ -97,5 +97,16 @@
     "sl": 5.592964917764719,
     "tp": 6.061105246705844,
     "size": 18
+  },
+  "LINK_USDT": {
+    "strat_tag": "DEMA_CROSS_NONE",
+    "group": "ORIGINAL",
+    "symbol": "LINK/USDT",
+    "tf": "1h",
+    "opened_ts": 1798840864018,
+    "entry_price": 7.336,
+    "sl": 7.541956778889405,
+    "tp": 6.718129663331786,
+    "size": 9
   }
 }
