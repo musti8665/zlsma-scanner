@@ -75,5 +75,16 @@
     "sl": 0.12852583786632374,
     "tp": 0.11162248640102874,
     "size": 57
+  },
+  "ETH_USDT": {
+    "strat_tag": "VESPA_HMA",
+    "group": "VESPA",
+    "symbol": "ETH/USDT",
+    "tf": "4h",
+    "opened_ts": 1798776028161,
+    "entry_price": 1592.4,
+    "sl": 1514.00742661302,
+    "tp": 1827.57772016094,
+    "size": 2
   }
 }
