@@ -4,109 +4,32 @@
     "group": "V17",
     "symbol": "GT/USDT",
     "tf": "1d",
-    "opened_ts": 1798816174662,
-    "entry_price": 6.457,
-    "sl": 7.208866344735641,
-    "tp": 1.4445577017623918,
-    "size": 26
+    "opened_ts": 1798845267387,
+    "entry_price": 6.223,
+    "sl": 6.974866344735641,
+    "tp": 1.2105577017623919,
+    "size": 36
   },
   "BTC_USDT": {
     "strat_tag": "V17_Donchian",
     "group": "V17",
     "symbol": "BTC/USDT",
     "tf": "1d",
-    "opened_ts": 1798692529027,
-    "entry_price": 51265.0,
-    "sl": 62064.528363749116,
-    "tp": -20731.855758327423,
+    "opened_ts": 1798845268766,
+    "entry_price": 47284.3,
+    "sl": 57926.362052053184,
+    "tp": -23662.780347021195,
     "size": 2
-  },
-  "HBAR_USDT": {
-    "strat_tag": "PORTFOLIO_qqe_macd_kijun",
-    "group": "PORTFOLIO",
-    "symbol": "HBAR/USDT",
-    "tf": "4h",
-    "opened_ts": 1798718437462,
-    "entry_price": 0.04511,
-    "sl": 0.04765719640359832,
-    "tp": 0.040015607192803344,
-    "size": 120
-  },
-  "DOGE_USDT": {
-    "strat_tag": "TMA_CROSS_VWMA",
-    "group": "ORIGINAL",
-    "symbol": "DOGE/USDT",
-    "tf": "1h",
-    "opened_ts": 1798722053732,
-    "entry_price": 0.04813,
-    "sl": 0.04695459413913645,
-    "tp": 0.05165621758259066,
-    "size": 251
   },
   "BCH_USDT": {
     "strat_tag": "QQE_VWMA",
     "group": "ORIGINAL",
     "symbol": "BCH/USDT",
     "tf": "1h",
-    "opened_ts": 1798729279275,
-    "entry_price": 187.23,
-    "sl": 192.9210624677031,
-    "tp": 170.15681259689063,
-    "size": 47
-  },
-  "SOL_USDT": {
-    "strat_tag": "Supertrend_VWMA",
-    "group": "ORIGINAL",
-    "symbol": "SOL/USDT",
-    "tf": "1h",
-    "opened_ts": 1798732810729,
-    "entry_price": 59.79,
-    "sl": 62.03697546022643,
-    "tp": 53.049073619320694,
-    "size": 1
-  },
-  "ADA_USDT": {
-    "strat_tag": "Supertrend_VWMA",
-    "group": "ORIGINAL",
-    "symbol": "ADA/USDT",
-    "tf": "1h",
-    "opened_ts": 1798736460598,
-    "entry_price": 0.1243,
-    "sl": 0.12852583786632374,
-    "tp": 0.11162248640102874,
-    "size": 57
-  },
-  "ETH_USDT": {
-    "strat_tag": "VESPA_HMA",
-    "group": "VESPA",
-    "symbol": "ETH/USDT",
-    "tf": "4h",
-    "opened_ts": 1798776028161,
-    "entry_price": 1592.4,
-    "sl": 1514.00742661302,
-    "tp": 1827.57772016094,
-    "size": 2
-  },
-  "AVAX_USDT": {
-    "strat_tag": "Supertrend_TSI",
-    "group": "ORIGINAL",
-    "symbol": "AVAX/USDT",
-    "tf": "1h",
-    "opened_ts": 1798812053994,
-    "entry_price": 5.71,
-    "sl": 5.592964917764719,
-    "tp": 6.061105246705844,
-    "size": 18
-  },
-  "LINK_USDT": {
-    "strat_tag": "DEMA_CROSS_NONE",
-    "group": "ORIGINAL",
-    "symbol": "LINK/USDT",
-    "tf": "1h",
-    "opened_ts": 1798840864018,
-    "entry_price": 7.336,
-    "sl": 7.541956778889405,
-    "tp": 6.718129663331786,
-    "size": 9
+    "opened_ts": 1798845258519,
+    "entry_price": 179.77,
+    "sl": 184.31776418885704,
+    "tp": 166.12670743342892,
+    "size": 64
   }
 }

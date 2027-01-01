@@ -1,13 +1,13 @@
 {
   "ORIGINAL": {
-    "trades": 1,
-    "wins": 0,
-    "losses": 1,
-    "pnl": -0.642658338,
-    "gross_win": 0.0,
-    "gross_loss": -0.642658338,
-    "best": 0.0,
-    "worst": -0.642658338,
+    "trades": 6,
+    "wins": 3,
+    "losses": 3,
+    "pnl": -15.531417213060001,
+    "gross_win": 3.2029977184000002,
+    "gross_loss": -18.73441493146,
+    "best": 1.1447653824,
+    "worst": -12.22168659346,
     "history": [
       {
         "symbol": "SOL/USDT",
@@ -23,6 +23,81 @@
         "entry_ts": 1798516864000,
         "contract": "SOL_USDT",
         "tag": "Supertrend+VWMA"
+      },
+      {
+        "symbol": "DOGE/USDT",
+        "side": "?",
+        "entry": 0.04813,
+        "exit": 0.0,
+        "pnl": -12.22168659346,
+        "reason": "SL_TP_auto",
+        "time": "2027-01-01T23:14:30.190614+00:00",
+        "sl": 0.04695459413913645,
+        "tp": 0.05165621758259066,
+        "size": 251,
+        "entry_ts": 1798722053733,
+        "contract": "DOGE_USDT",
+        "tag": "TMA_CROSS_VWMA"
+      },
+      {
+        "symbol": "SOL/USDT",
+        "side": "?",
+        "entry": 59.79,
+        "exit": 0.0,
+        "pnl": 0.980684836,
+        "reason": "SL_TP_auto",
+        "time": "2027-01-01T23:14:30.333753+00:00",
+        "sl": 62.03697546022643,
+        "tp": 53.049073619320694,
+        "size": 1,
+        "entry_ts": 1798732810730,
+        "contract": "SOL_USDT",
+        "tag": "Supertrend_VWMA"
+      },
+      {
+        "symbol": "ADA/USDT",
+        "side": "?",
+        "entry": 0.1243,
+        "exit": 0.0,
+        "pnl": 1.1447653824,
+        "reason": "SL_TP_auto",
+        "time": "2027-01-01T23:14:30.475594+00:00",
+        "sl": 0.12852583786632374,
+        "tp": 0.11162248640102874,
+        "size": 57,
+        "entry_ts": 1798736460599,
+        "contract": "ADA_USDT",
+        "tag": "Supertrend_VWMA"
+      },
+      {
+        "symbol": "AVAX/USDT",
+        "side": "?",
+        "entry": 5.71,
+        "exit": 0.0,
+        "pnl": -5.87007,
+        "reason": "SL_TP_auto",
+        "time": "2027-01-01T23:14:30.760408+00:00",
+        "sl": 5.592964917764719,
+        "tp": 6.061105246705844,
+        "size": 18,
+        "entry_ts": 1798812053994,
+        "contract": "AVAX_USDT",
+        "tag": "Supertrend_TSI"
+      },
+      {
+        "symbol": "LINK/USDT",
+        "side": "?",
+        "entry": 7.336,
+        "exit": 0.0,
+        "pnl": 1.0775475,
+        "reason": "SL_TP_auto",
+        "time": "2027-01-01T23:14:30.906127+00:00",
+        "sl": 7.541956778889405,
+        "tp": 6.718129663331786,
+        "size": 9,
+        "entry_ts": 1798840864019,
+        "contract": "LINK_USDT",
+        "tag": "DEMA_CROSS_NONE"
       }
     ]
   },
@@ -54,13 +129,13 @@
     ]
   },
   "PORTFOLIO": {
-    "trades": 1,
-    "wins": 1,
+    "trades": 2,
+    "wins": 2,
     "losses": 0,
-    "pnl": 0.7374729704,
-    "gross_win": 0.7374729704,
+    "pnl": 4.2183853352,
+    "gross_win": 4.2183853352,
     "gross_loss": 0.0,
-    "best": 0.7374729704,
+    "best": 3.4809123648,
     "worst": 0.0,
     "history": [
       {
@@ -77,6 +152,48 @@
         "entry_ts": 1798545665000,
         "contract": "HBAR_USDT",
         "tag": "PORTFOLIO_qqe_macd_kijun"
+      },
+      {
+        "symbol": "HBAR/USDT",
+        "side": "?",
+        "entry": 0.04511,
+        "exit": 0.0,
+        "pnl": 3.4809123648,
+        "reason": "SL_TP_auto",
+        "time": "2027-01-01T23:14:30.048744+00:00",
+        "sl": 0.04765719640359832,
+        "tp": 0.040015607192803344,
+        "size": 120,
+        "entry_ts": 1798718437462,
+        "contract": "HBAR_USDT",
+        "tag": "PORTFOLIO_qqe_macd_kijun"
+      }
+    ]
+  },
+  "VESPA": {
+    "trades": 1,
+    "wins": 0,
+    "losses": 1,
+    "pnl": -0.76621620248,
+    "gross_win": 0.0,
+    "gross_loss": -0.76621620248,
+    "best": 0.0,
+    "worst": -0.76621620248,
+    "history": [
+      {
+        "symbol": "ETH/USDT",
+        "side": "?",
+        "entry": 1592.4,
+        "exit": 0.0,
+        "pnl": -0.76621620248,
+        "reason": "SL_TP_auto",
+        "time": "2027-01-01T23:14:30.617903+00:00",
+        "sl": 1514.00742661302,
+        "tp": 1827.57772016094,
+        "size": 2,
+        "entry_ts": 1798776028161,
+        "contract": "ETH_USDT",
+        "tag": "VESPA_HMA"
       }
     ]
   }
