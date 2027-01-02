@@ -42,5 +42,16 @@
     "sl": 0.0446023071806506,
     "tp": 0.0368853856386988,
     "size": 102
+  },
+  "ETH_USDT": {
+    "strat_tag": "PORTFOLIO_qqe_hma_kijun",
+    "group": "PORTFOLIO",
+    "symbol": "ETH/USDT",
+    "tf": "4h",
+    "opened_ts": 1798862405706,
+    "entry_price": 1543.7,
+    "sl": 1626.6077810217612,
+    "tp": 1377.8844379564778,
+    "size": 3
   }
 }
